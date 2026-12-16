@@ -1,0 +1,14 @@
+{
+  "id": "firmware-ton",
+  "titel": "Audio firmware: register profile of the speaker amplifier AW88258",
+  "standard": true,
+  "dateien": [
+    {
+      "quelle": "ext4:vendor_a:/firmware/awinic/aw882xx_spk_reg.bin",
+      "ziel": "firmware/aw882xx_spk_reg.bin",
+      "sha256": {
+        "S3RLS32.114-25-13": "667ceca0cc6c73a5793250db05e651bd24801e94ef6c6426162e8cd3e8d1bc8e"
+      }
+    }
+  ]
+}

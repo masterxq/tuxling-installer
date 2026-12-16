@@ -1,0 +1,64 @@
+{
+  "id": "gnss-laufzeit",
+  "titel": "Positioning: bionic, libmnl.so, MNL_Config.xml",
+  "standard": true,
+  "dateien": [
+    {
+      "quelle": "ramdisk:boot.img:system/bin/linker64",
+      "ziel": "gnss/system/bin/linker64",
+      "modus": "755",
+      "sha256": {
+        "S3RLS32.114-25-13": "2035ac2f3631ab5653cbda6e37b6a12b9456b2e7e333ffc5c1bd46da0e27eba4"
+      }
+    },
+    {
+      "quelle": "ramdisk:boot.img:system/lib64/ld-android.so",
+      "ziel": "gnss/system/lib64/ld-android.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "ee4c852a48146b7dad762e925ecea36ee9be96cdf38514014c86d66be15ed7f6"
+      }
+    },
+    {
+      "quelle": "ramdisk:boot.img:system/lib64/libc.so",
+      "ziel": "gnss/system/lib64/libc.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "8c57f4cfd9df1ddcaf604c3467a12fb21cc31d3b076de2104e39cf70743bc47e"
+      }
+    },
+    {
+      "quelle": "ramdisk:boot.img:system/lib64/libm.so",
+      "ziel": "gnss/system/lib64/libm.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "d703b86b4e9965ec15efd111a2d62f8d7391b336f799aa7022af3c14ae7f3fca"
+      }
+    },
+    {
+      "quelle": "ramdisk:boot.img:system/lib64/libdl.so",
+      "ziel": "gnss/system/lib64/libdl.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "ae747c688ad4eee42a9ab2ffa20343ecec67787cd40b22fc47398240fc138e52"
+      }
+    },
+    {
+      "quelle": "ramdisk:boot.img:system/lib64/libc++.so",
+      "ziel": "gnss/system/lib64/libc++.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "fce9ec34267a6b25650007c242ec7af61e80e72f731d7cff3dd3c736f758ce71"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/libmnl.so",
+      "ziel": "gnss/vendor/lib64/libmnl.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "9dd5077a320588e312f10f4376748a90b59189e748955ff7b68f64eb09e295a6"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/etc/MNL_Config.xml",
+      "ziel": "gnss/vendor/etc/MNL_Config.xml",
+      "sha256": {
+        "S3RLS32.114-25-13": "a189e4098a24762c2fc183bdfeb651f35489ccaeca890055cda52c6967c9e190"
+      }
+    }
+  ]
+}

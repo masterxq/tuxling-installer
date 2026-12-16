@@ -1,0 +1,251 @@
+{
+  "id": "fingerabdruck-laufzeit",
+  "titel": "Fingerprint: bionic, TEE daemon and client, trusted apps, sensor detection, HAL",
+  "standard": true,
+  "dateien": [
+    {
+      "quelle": "ramdisk:boot.img:system/bin/linker64",
+      "ziel": "fingerabdruck/system/bin/linker64",
+      "modus": "755",
+      "sha256": {
+        "S3RLS32.114-25-13": "2035ac2f3631ab5653cbda6e37b6a12b9456b2e7e333ffc5c1bd46da0e27eba4"
+      }
+    },
+    {
+      "quelle": "ramdisk:boot.img:system/lib64/ld-android.so",
+      "ziel": "fingerabdruck/system/lib64/ld-android.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "ee4c852a48146b7dad762e925ecea36ee9be96cdf38514014c86d66be15ed7f6"
+      }
+    },
+    {
+      "quelle": "ramdisk:boot.img:system/lib64/libc.so",
+      "ziel": "fingerabdruck/system/lib64/libc.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "8c57f4cfd9df1ddcaf604c3467a12fb21cc31d3b076de2104e39cf70743bc47e"
+      }
+    },
+    {
+      "quelle": "ramdisk:boot.img:system/lib64/libc++.so",
+      "ziel": "fingerabdruck/system/lib64/libc++.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "fce9ec34267a6b25650007c242ec7af61e80e72f731d7cff3dd3c736f758ce71"
+      }
+    },
+    {
+      "quelle": "ramdisk:boot.img:system/lib64/libbase.so",
+      "ziel": "fingerabdruck/system/lib64/libbase.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "785304c97b468629be6e495f7beab2114dcdbf3dd17e328276566207d167e661"
+      }
+    },
+    {
+      "quelle": "ramdisk:boot.img:system/lib64/libcutils.so",
+      "ziel": "fingerabdruck/system/lib64/libcutils.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "fb289c3ee1a799f30fdbf1623d3133b77395402d6f914ae7ed3b4c47b064face"
+      }
+    },
+    {
+      "quelle": "ramdisk:boot.img:system/lib64/libdl.so",
+      "ziel": "fingerabdruck/system/lib64/libdl.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "ae747c688ad4eee42a9ab2ffa20343ecec67787cd40b22fc47398240fc138e52"
+      }
+    },
+    {
+      "quelle": "ramdisk:boot.img:system/lib64/liblog.so",
+      "ziel": "fingerabdruck/system/lib64/liblog.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "82c8b9f8cd433000d30bfa09cea7540b19a04fd00d01e33ad0079da8fb2d18a5"
+      }
+    },
+    {
+      "quelle": "ramdisk:boot.img:system/lib64/libm.so",
+      "ziel": "fingerabdruck/system/lib64/libm.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "d703b86b4e9965ec15efd111a2d62f8d7391b336f799aa7022af3c14ae7f3fca"
+      }
+    },
+    {
+      "quelle": "ramdisk:boot.img:system/lib64/libutils.so",
+      "ziel": "fingerabdruck/system/lib64/libutils.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "9046152c5e1107704fda1820e1df1bd52147f3b2bd47a9408bba31415e945465"
+      }
+    },
+    {
+      "quelle": "ramdisk:boot.img:system/lib64/libprocessgroup.so",
+      "ziel": "fingerabdruck/system/lib64/libprocessgroup.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "054f30d8a80ec7b993f79626d7cb46cd66b336e516ca0d431e5cffb3a35125fa"
+      }
+    },
+    {
+      "quelle": "ramdisk:boot.img:system/lib64/libcgrouprc.so",
+      "ziel": "fingerabdruck/system/lib64/libcgrouprc.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "7bb0948e675624a964519b7bc3ce4a14768440376437b94dcac979583959e2db"
+      }
+    },
+    {
+      "quelle": "ramdisk:boot.img:system/lib64/libhidlbase.so",
+      "ziel": "fingerabdruck/system/lib64/libhidlbase.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "3143e0e65e27cb6d70917af5c8d9e62c733342fadcf02a27d857dc68db1d14ac"
+      }
+    },
+    {
+      "quelle": "ramdisk:boot.img:system/lib64/libhardware.so",
+      "ziel": "fingerabdruck/system/lib64/libhardware.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "c6dbe2e2ff893b4f842fae26f4ded811cf07b011ac32e4dc2702565136c35b74"
+      }
+    },
+    {
+      "quelle": "ext4:system_a:/system/lib64/libgatekeeper.so",
+      "ziel": "fingerabdruck/system/lib64/libgatekeeper.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "45f45fd9109c0a3a30831ed9c7c41ec09a262d318ce7a28573642a72ddd1586a"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/bin/mcDriverDaemon",
+      "ziel": "fingerabdruck/vendor/bin/mcDriverDaemon",
+      "modus": "755",
+      "sha256": {
+        "S3RLS32.114-25-13": "ab42943c8c04ac1fd13409760e9cae8f392739264bf9be184b5bfe34dfb0626d"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/libMcClient.so",
+      "ziel": "fingerabdruck/vendor/lib64/libMcClient.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "0e90c539a651e842752d60055f276c7fbef0573442fb9fb985df639d36437e85"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/libMcRegistry.so",
+      "ziel": "fingerabdruck/vendor/lib64/libMcRegistry.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "21f9a80f157d583de8d71579bd432821daa289fe777bb6f3a9a1ca5f4e94ba43"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/android.hardware.biometrics.fingerprint@2.1.so",
+      "ziel": "fingerabdruck/vendor/lib64/android.hardware.biometrics.fingerprint@2.1.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "0bdab4c968ca5fc8392f79fe862bfce2fb56fba15404a2b1e5b3161a63ebb58a"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/com.motorola.hardware.biometric.fingerprint@1.0.so",
+      "ziel": "fingerabdruck/vendor/lib64/com.motorola.hardware.biometric.fingerprint@1.0.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "1f86161ca0b69d6881ff8b1bfdf98d1c87ad82c79ed2b012952f11e207c8e71e"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/libhwbinder.so",
+      "ziel": "fingerabdruck/vendor/lib64/libhwbinder.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "07b4189c97d727093a70063f56e4f4c371dd95472dcd34f1dd6e9ed4c5c8aa51"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/hw/libMcGatekeeper.so",
+      "ziel": "fingerabdruck/vendor/lib64/hw/libMcGatekeeper.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "18b1e13675029ba9b92dd8390096bf6e50aff0baa9b6eb37b6ab839457a5230d"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/hw/fpsensor_fingerprint.default.so",
+      "ziel": "fingerabdruck/vendor/lib64/hw/fpsensor_fingerprint.default.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "660c4ce403f72931d2d4bbd87f98b640d3ad6280a195b599fc053aa4c91b602e"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/libhidltransport.so",
+      "ziel": "fingerabdruck/vendor/lib64/libhidltransport.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "f4b4e0bc7977161210baeecd4c62a0a3ea5c929c9a701dad79f55cc37d439a63"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/app/mcRegistry/*",
+      "ziel": "fingerabdruck/vendor/app/mcRegistry/",
+      "sha256": {
+        "S3RLS32.114-25-13": {
+          "020b0000000000000000000000000000.drbin": "b3ac3d8c91724e95d79a2bd543c83f6f45c8c07fd40634c89d956054ae21e27a",
+          "020b0000000000000000000000000000.tlbin": "b3ac3d8c91724e95d79a2bd543c83f6f45c8c07fd40634c89d956054ae21e27a",
+          "020f0000000000000000000000000000.drbin": "babe1acedbf3484bfe362ce986a88fc6259db267a11ed1478584ed85a267d2f7",
+          "020f0000000000000000000000000000.tlbin": "babe1acedbf3484bfe362ce986a88fc6259db267a11ed1478584ed85a267d2f7",
+          "030c0000000000000000000000000000.drbin": "6283c7b433a8397fca3cdf3076c077bb075ddb61fdf43983b57ca1428d640e0f",
+          "030c0000000000000000000000000000.tlbin": "6283c7b433a8397fca3cdf3076c077bb075ddb61fdf43983b57ca1428d640e0f",
+          "04010000000000000000000000000000.tlbin": "03e2842cf642e4f1ed7ada09ae3a0d5d3d762fac566d91f2824a4581874389e4",
+          "05120000000000000000000000000000.drbin": "b1f14e5b1b3254918458a4e7a57f82faafd09aff84fb23fb354a970077f29ebb",
+          "05120000000000000000000000000000.tlbin": "b1f14e5b1b3254918458a4e7a57f82faafd09aff84fb23fb354a970077f29ebb",
+          "05120000000000000000000000000001.drbin": "5062d86867272f4d927c57b1657cf19ea83105df68d77c7bc5c4e0d91a9a140c",
+          "05120000000000000000000000000001.tlbin": "5062d86867272f4d927c57b1657cf19ea83105df68d77c7bc5c4e0d91a9a140c",
+          "05220000000000000000000000000000.tlbin": "e10c2e20bbe7421b0b1ff636d7bd44a5db21ba48493d0ea9b878f0aeb37c20e6",
+          "06090000000000000000000000000000.drbin": "71557a6e8fd1ae4e6a4dce9538d6349e4b189667b3e865c18640420d431a1b6e",
+          "06090000000000000000000000000000.tlbin": "71557a6e8fd1ae4e6a4dce9538d6349e4b189667b3e865c18640420d431a1b6e",
+          "07010000000000000000000000000000.tlbin": "f5e5e8ced43925552f3c6c591ae81af6f0e1bd4275613b5358c811920fbf0c30",
+          "0706000000000000000000000000004d.tlbin": "7c7149ecc30633dad5dfb28c5c8d817c9ff1f1e0ba4ade5942ad3036ad34f092",
+          "07060000000000000000000000007169.drbin": "3b935bbcd92fd6b14ec28ef4b63cc7d5a9e2b68ca531209d31aeaf95ad2cbbb3",
+          "07060000000000000000000000007169.tlbin": "3b935bbcd92fd6b14ec28ef4b63cc7d5a9e2b68ca531209d31aeaf95ad2cbbb3",
+          "07061000000000000000000000000000.tlbin": "06ef505f2b5646b612f634ebd5ca6652aa9514b97a25b363642487b1c6ce8f03",
+          "07150000000000000000000000000000.drbin": "2ac029ac8118859c8251faef6c2f3ff8bfe2770fab155db98974772bb905aa57",
+          "07150000000000000000000000000000.tlbin": "2ac029ac8118859c8251faef6c2f3ff8bfe2770fab155db98974772bb905aa57",
+          "07170000000000000000000000000000.drbin": "00442eda2ecdf1fcf0b9cb45e1160a49cc62019db9825990a1b681ccc9a7d002",
+          "07170000000000000000000000000000.tlbin": "00442eda2ecdf1fcf0b9cb45e1160a49cc62019db9825990a1b681ccc9a7d002",
+          "08020000000000000000000000007169.tabin": "5e97fa733e1f0893fe1691f66eeb38eb219f560cda9d209ebde4fd7ed8dadbd8",
+          "08030000000000000000000000000000.tabin": "8b2adaac385272d84e5c2543a9887ae5c7ee7ab82a2694f7b228b098b738c5ea",
+          "08040000000000000000000000003419.tabin": "c1dcca5c88acafcac0f42da64692f378df121b4ef3962f8d2cbfab525533a356",
+          "08050000000000000000000000003419.drbin": "7084bd6a4bfa4555d0087cae99ec14ddfb197537d210e29e8bb6bda167bde569",
+          "08050000000000000000000000003419.tlbin": "7084bd6a4bfa4555d0087cae99ec14ddfb197537d210e29e8bb6bda167bde569",
+          "08070000000000000000000000008270.drbin": "653c22f0f2b7b53193547432c206306e61fcd3eff6bc6a0e3d42f57ca408327e",
+          "08070000000000000000000000008270.tlbin": "653c22f0f2b7b53193547432c206306e61fcd3eff6bc6a0e3d42f57ca408327e",
+          "08110000000000000000000000000000.tabin": "b06d8d4268e2b424eb892430a8a280aea860115382698c3f6fafe53fb2d35fac",
+          "09010000000000000000000000000000.tabin": "bd94ca892e9e90504deb1eac79f04994ed4aa1c4aae94cec0e1e0c3439c14e61",
+          "09030000000000000000000000008270.tabin": "cdb4b36c1c7ec59782ffa52532d0bf150907b3cad1aa497bee5762df8b1794cb",
+          "09190000000000000000000000000000.tlbin": "f454f56120147f0b6ea9e10850ce02b3e3ac0ffb15ad9b3771b6862bebd9ebae",
+          "40188311faf343488db888ad39496f9a.drbin": "4b2945308c5ab4d4c56b3027068ba9bcbdb58cda76c4f93484810e26e91c9f4e",
+          "40188311faf343488db888ad39496f9a.tlbin": "4b2945308c5ab4d4c56b3027068ba9bcbdb58cda76c4f93484810e26e91c9f4e",
+          "5020170115e016302017012521300000.drbin": "0372144d689731bac8e6739a7e40517a9bcbaac44d6a998733330e03ca2f086c",
+          "5020170115e016302017012521300000.tlbin": "0372144d689731bac8e6739a7e40517a9bcbaac44d6a998733330e03ca2f086c",
+          "9073f03a9618383bb1856eb3f990babd.drbin": "4a4b54b471be4b602a0e66a94889755ce28054e06654d98b2f105e9299262588",
+          "9073f03a9618383bb1856eb3f990babd.tlbin": "4a4b54b471be4b602a0e66a94889755ce28054e06654d98b2f105e9299262588",
+          "98fb95bcb4bf42d26473eae48690d7ea.tabin": "bca9832e0d181f6a816dd71116009a89137bac659d65298f9897456fd5618663",
+          "e97c270ea5c44c58bcd3384a2fa2539e.tabin": "c1710b581c5ff22230bdf5a09c66e89b0a884cb4e4ed9a36077999bb8544be39"
+        }
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/bin/hw/fpc_ident",
+      "ziel": "fingerabdruck/vendor/bin/hw/fpc_ident",
+      "modus": "755",
+      "sha256": {
+        "S3RLS32.114-25-13": "4259dd825caf2e6bbcc148a38234a0ca2b2fc88cb09270a1e49a274f678002ed"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/bin/hw/android.hardware.biometrics.fingerprint@2.1-service-fpc",
+      "ziel": "fingerabdruck/vendor/bin/hw/android.hardware.biometrics.fingerprint@2.1-service-fpc",
+      "modus": "755",
+      "sha256": {
+        "S3RLS32.114-25-13": "3c3aba68d2cbfe20f4afac23339c6b80fcf0ca34e5ba6121f793edcd1aea35a4"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/bin/hw/android.hardware.biometrics.fingerprint@2.1-service-chipone",
+      "ziel": "fingerabdruck/vendor/bin/hw/android.hardware.biometrics.fingerprint@2.1-service-chipone",
+      "modus": "755",
+      "sha256": {
+        "S3RLS32.114-25-13": "5e9c1086135046492c126a2fa39ca445afdb4ed52397fa3d4d4b505aad672c8f"
+      }
+    }
+  ]
+}

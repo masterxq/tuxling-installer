@@ -1,0 +1,14 @@
+{
+  "id": "sensor-einstellungen",
+  "titel": "Sensor hub: thresholds of the motion gestures (chop, camera twist, glance, rotation)",
+  "standard": true,
+  "dateien": [
+    {
+      "quelle": "ext4:vendor_a:/etc/motorola/sensors/mot_sensor_settings.json",
+      "ziel": "sensoren/mot_sensor_settings.json",
+      "sha256": {
+        "S3RLS32.114-25-13": "269eaf7b7e62a685cc7850a0b014d18f0993f433a92a1ed6d3e6e5ad9e1a3f3c"
+      }
+    }
+  ]
+}

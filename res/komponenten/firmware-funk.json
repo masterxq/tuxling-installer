@@ -1,0 +1,42 @@
+{
+  "id": "firmware-funk",
+  "titel": "Radio firmware: Consys start, WLAN and Bluetooth (request_firmware)",
+  "standard": true,
+  "dateien": [
+    {
+      "quelle": "ext4:vendor_a:/firmware/soc1_0_patch_mcu_2a_1_hdr.bin",
+      "ziel": "firmware/soc1_0_patch_mcu_2a_1_hdr.bin",
+      "sha256": {
+        "S3RLS32.114-25-13": "c3ef29a4e316bef8f1761638fe113895e55958360a18cd545449a21495cf1fa5"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/firmware/soc1_0_ram_mcu_2a_1_hdr.bin",
+      "ziel": "firmware/soc1_0_ram_mcu_2a_1_hdr.bin",
+      "sha256": {
+        "S3RLS32.114-25-13": "8b53f05f2c01cbc739680c26cf143ff5878597eb595c0042476f70fc826ab7e8"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/firmware/soc1_0_ram_wifi_2a_1_hdr.bin",
+      "ziel": "firmware/soc1_0_ram_wifi_2a_1_hdr.bin",
+      "sha256": {
+        "S3RLS32.114-25-13": "53602ac93c53369b22250dd1b49f181b833c4a7ca841ee8c657de14cfaa0b8d6"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/firmware/soc1_0_ram_bt_2a_1_hdr.bin",
+      "ziel": "firmware/soc1_0_ram_bt_2a_1_hdr.bin",
+      "sha256": {
+        "S3RLS32.114-25-13": "142a109f6ddede54590e7acf92ecf44384dc04c7761956992b546f4adfebb130"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/firmware/WIFI_RAM_CODE_soc1_0_2a_1.bin",
+      "ziel": "firmware/WIFI_RAM_CODE_soc1_0_2a_1.bin",
+      "sha256": {
+        "S3RLS32.114-25-13": "58c24c12ec159cdf5a7de7a87a34e3a4d7b258f876600fbeb694cbf317530285"
+      }
+    }
+  ]
+}

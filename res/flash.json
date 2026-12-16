@@ -1,0 +1,154 @@
+{
+  "partitionen": [
+    {
+      "partition": "md1img",
+      "datei": "md1img.img",
+      "sha256": {
+        "S3RLS32.114-25-13": "69eb71606461fa4faad76cf25e898d7445ea10ee210fbb7b1d2b7d141bf47cf8"
+      },
+      "bytes": {
+        "S3RLS32.114-25-13": 58197232
+      }
+    },
+    {
+      "partition": "scp",
+      "datei": "scp.img",
+      "sha256": {
+        "S3RLS32.114-25-13": "e3a4e9334edaaeb768481ff050882d8dea554d236a1b73191a7b78e528cbbddb"
+      },
+      "bytes": {
+        "S3RLS32.114-25-13": 1590064
+      }
+    },
+    {
+      "partition": "sspm",
+      "datei": "sspm.img",
+      "sha256": {
+        "S3RLS32.114-25-13": "72189c7561d60d7f0bd8e7d30d8e82d16d79fd23dd0c772e0cf6fa081e70ce70"
+      },
+      "bytes": {
+        "S3RLS32.114-25-13": 659520
+      }
+    },
+    {
+      "partition": "spmfw",
+      "datei": "spmfw.img",
+      "sha256": {
+        "S3RLS32.114-25-13": "0f312b3d9916fb6574282f60da637b00599649dbe422286e6a4359aa816e574e"
+      },
+      "bytes": {
+        "S3RLS32.114-25-13": 15344
+      }
+    },
+    {
+      "partition": "tee",
+      "datei": "tee.img",
+      "sha256": {
+        "S3RLS32.114-25-13": "512b7c7cca77e9b3fcc522634b599f9e93eafaa3113dc3e5120f5f441d827e9b"
+      },
+      "bytes": {
+        "S3RLS32.114-25-13": 921856
+      }
+    },
+    {
+      "partition": "dtbo",
+      "datei": "dtbo.img",
+      "sha256": {
+        "S3RLS32.114-25-13": "f927268fd4dfd641cf090c04917b2899a864ea343ca2e8d721a5288ecee5237c"
+      },
+      "bytes": {
+        "S3RLS32.114-25-13": 162080
+      }
+    },
+    {
+      "partition": "gz",
+      "datei": "gz.img",
+      "sha256": {
+        "S3RLS32.114-25-13": "4f042799c9ec30bc069ee45f7ef4f242b4fb687933b120d1f159dd4b185ab85e"
+      },
+      "bytes": {
+        "S3RLS32.114-25-13": 2103120
+      }
+    },
+    {
+      "partition": "audio_dsp",
+      "datei": "audio_dsp.img",
+      "sha256": {
+        "S3RLS32.114-25-13": "732415a25a3f1c0ddd2973e03d9716e7fcba0c195623f0867c6d6274cd3a84d7"
+      },
+      "bytes": {
+        "S3RLS32.114-25-13": 830528
+      }
+    },
+    {
+      "partition": "cam_vpu1",
+      "datei": "cam_vpu1.img",
+      "sha256": {
+        "S3RLS32.114-25-13": "a2287f4c810931637565702dac168122a83a6736ffdcda9b438a7c98bf436113"
+      },
+      "bytes": {
+        "S3RLS32.114-25-13": 1149328
+      }
+    },
+    {
+      "partition": "cam_vpu2",
+      "datei": "cam_vpu2.img",
+      "sha256": {
+        "S3RLS32.114-25-13": "672c9149e2d93c1ae38e11565c5dd9e49047b67b9ca8ee696823cb528fd89f3f"
+      },
+      "bytes": {
+        "S3RLS32.114-25-13": 8284096
+      }
+    },
+    {
+      "partition": "cam_vpu3",
+      "datei": "cam_vpu3.img",
+      "sha256": {
+        "S3RLS32.114-25-13": "3b36ae656b772e4d7445ad2964034cd8228cca7583292103cf1eed9a24085720"
+      },
+      "bytes": {
+        "S3RLS32.114-25-13": 7616
+      }
+    },
+    {
+      "partition": "logo",
+      "datei": "logo.img",
+      "sha256": {
+        "S3RLS32.114-25-13": "381d295b842714021323327ef0569d99511f69492714afb66f7eb696db1d373e"
+      },
+      "bytes": {
+        "S3RLS32.114-25-13": 11935824
+      }
+    },
+    {
+      "partition": "vbmeta",
+      "datei": "vbmeta.img",
+      "sha256": {
+        "S3RLS32.114-25-13": "6c3d46ba75351f9d750225e894454fc0689a98debb3e5fc92a6a8a060816ee97"
+      },
+      "bytes": {
+        "S3RLS32.114-25-13": 4096
+      }
+    },
+    {
+      "partition": "vbmeta_system",
+      "datei": "vbmeta_system.img",
+      "sha256": {
+        "S3RLS32.114-25-13": "2274ffa28dfcf27ec06df4ae26a0d7c3212b9c4d4e5792453042a52d757c246c"
+      },
+      "bytes": {
+        "S3RLS32.114-25-13": 4096
+      }
+    },
+    {
+      "partition": "lk",
+      "datei": "lk.img",
+      "sha256": {
+        "S3RLS32.114-25-13": "cca30f840f27077bd443e214f907f1e073db8945779e58cff1e3fe6d90903035"
+      },
+      "bytes": {
+        "S3RLS32.114-25-13": 1772096
+      }
+    }
+  ]
+}

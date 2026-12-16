@@ -1,0 +1,7 @@
+/out/
+/build/
+__pycache__/
+*.zip
+*.img
+*.deb
+*.class

@@ -1,0 +1,14 @@
+{
+  "id": "sprachparameter",
+  "titel": "Speech parameters and call levels for the speech DSP",
+  "standard": true,
+  "dateien": [
+    {
+      "quelle": "kalibrierung:parameter.bin",
+      "ziel": "sprache/parameter.bin",
+      "sha256": {
+        "S3RLS32.114-25-13": "494347efec60a674dbae4829c59271223aab8e491e898fbf7f79c47c23683f73"
+      }
+    }
+  ]
+}

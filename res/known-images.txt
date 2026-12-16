@@ -1,0 +1,9 @@
+# Boot images the installer recognises on boot_a and boot_b (in the bootloader through "oem partition sha256").
+# One line per image:
+#   <kind> <version> <partition> <bytes> <sha256 of <bytes>> <sha256 of the first 4096 bytes> [text]
+# kind: android (stock image of Motorola), tuxling (our boot image), installer (installer image).
+# Own states are added in <work>/known-images.txt (same format, --record-image) and come from the chosen tuxling
+# package and image files.
+android S3RLS32.114-25-13 boot 33554432 9a306865da6b01bac61219cccaa354d8e82eeefd7cba567662030f645d88f032 3ba06f05e26277ea47662f79fc2c8ab114bc0b935602f70410fd32b36537289d lisbon_retail 12
+android S3RLS32.114-25-3 boot 33554432 dff5e713210ccd0eaf5c0051889ad4bc602b1c599321cb62683812a7190813ff 09b211b44398c5e86c73998483fb0bd7f39d6325e4d55325b7a4970627b2cf31 lisbon_retail 12
+android S3RL32.114-25 boot 33554432 0c6b1adf821dab2d7d9d49d72e3410f039953db4d652a522aa01b322512033cb 57ec7eb24e9f3c47aa340e74bb767cb90060243ad7bf014d352b1982c51b9422 lisbon_retail 12

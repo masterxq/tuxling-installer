@@ -1,0 +1,47 @@
+# Builds and checks every commit: syntax of the shell scripts, the build with all compiler warnings as errors, the
+# checks that need nothing but this repository (./build.sh check), a start of the command line, and the release
+# archive built twice (the same commit has to give the same archive). The checks in tests/ are not run here: they
+# need the tuxling image repository and, for the Moto G60s, the stock package.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0        # the version comes from git describe and the number of commits
+      - name: JDK 21 of the runner image
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+      - name: Shell syntax
+        run: |
+          for f in build.sh tuxling-installer tests/*.sh; do sh -n "$f"; done
+      - name: Build and checks
+        run: ./build.sh check
+      - name: Command line starts
+        run: ./tuxling-installer --help
+      - name: Release archive, reproducible
+        run: |
+          ./build.sh release
+          cp out/SHA256SUMS "$RUNNER_TEMP/first"
+          rm -rf out build
+          ./build.sh release
+          cmp out/SHA256SUMS "$RUNNER_TEMP/first"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tuxling-installer
+          path: |
+            out/tuxling-installer-*-linux.tar.gz
+            out/SHA256SUMS
+          if-no-files-found: error

@@ -1,0 +1,362 @@
+#!/bin/sh
+# Checks of the OnePlus 6 runs (--modell enchilada) on the PC, without a phone: the jar against the fastboot service
+# of the installer image running on the PC (lisbon-fastboot with TCP transport, enchilada-installer-oem,
+# enchilada-einspielen, enchilada-gpt, lisbon-schreiben of the tuxling repo on a simulated /sys and /dev, root file
+# system as a directory); the bootloader is tests/fake-fastboot.sh ("fastboot boot" switches to the installer image;
+# a boot hook shows the partition linux once the table on the simulated LU has it, like the kernel after a restart).
+# Cases: installation on the stock table (set-active a, boot from RAM, GPT, erase userdata in the bootloader, second
+# start, file system, rootfs, packages, settings, dtbo_a emptied, boot_a, slot b and firmware untouched); stock table
+# without --android-gib (stopped in the bootloader); reinstallation keeping user data with backup of the old root file
+# system; repair; refused: slot b, wrong product, boot image v2, installer image as --boot, new userdata size without
+# --sauber; --firmware-kopieren (refused while slot a is bootable, needed when abl reports it unbootable, copies only
+# the partitions that differ); pruefen.
+# Input (environment): TUXLING (checkout of the tuxling repo with rootfs/devices/enchilada/installer).
+set -eu
+cd "$(dirname "$0")/.."
+P=$PWD
+W=$P/build/pruefen-enchilada
+TUXLING=${TUXLING:?TUXLING: checkout of the tuxling image repository}
+JAR=$P/out/tuxling-installer.jar
+PATH=$PATH:/usr/sbin:/sbin
+export PATH
+I=$TUXLING/rootfs/devices/enchilada/installer
+S=$TUXLING/rootfs/devices/lisbon/initramfs
+[ -d "$I" ] || { echo "ERROR: $I missing (TUXLING=<tuxling repo with the enchilada installer>)"; exit 2; }
+[ -f "$JAR" ] || ./build.sh
+rm -rf "$W"
+mkdir -p "$W/bin"
+gcc -O2 -Wall -Wextra -Werror -pthread -o "$W/bin/lisbon-fastboot" "$S/src/lisbon-fastboot.c"
+gcc -O2 -Wall -Wextra -Werror -o "$W/bin/enchilada-gpt" "$I/src/enchilada-gpt.c"
+cp "$I/enchilada-installer-oem" "$I/enchilada-einspielen" "$TUXLING/rootfs/devices/lisbon/installer/lisbon-schreiben" \
+	"$S/lisbon-slot" "$W/bin/"
+cat > "$W/bin/blockdev" <<'STUBEOF'
+#!/bin/sh
+d=${2##*/}
+case "$1" in
+	--setro) echo 1 > "$ENCHILADA_SYS/class/block/$d/ro" ;;
+	--setrw) echo 0 > "$ENCHILADA_SYS/class/block/$d/ro" ;;
+	--flushbufs|--rereadpt) ;;
+	*) exit 1 ;;
+esac
+STUBEOF
+cat > "$W/bin/cryptpw" <<'STUBEOF'
+#!/bin/sh
+exec openssl passwd -6 "$3"
+STUBEOF
+chmod 755 "$W"/bin/*
+python3 -I - "$W" "$JAR" "$P/tests/fake-fastboot.sh" "$TUXLING/build/tools/mkbootimg_v0.py" <<'PYEOF'
+import atexit, hashlib, io, os, shutil, socket, struct, subprocess, sys, tarfile, time, uuid, zlib
+W, JAR, FAKE, MKBOOT = sys.argv[1:5]
+ok = True
+M = 1 << 20
+BS = 4096
+SER = "TEST0006"
+
+def check(name, cond, info=""):
+    global ok
+    print("  %-70s %s" % (name, "ok" if cond else "ERROR " + str(info).strip().replace("\n", " | ")[-800:]))
+    if not cond:
+        ok = False
+
+def sha(p, n=None):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        left = n if n is not None else os.path.getsize(p)
+        while left > 0:
+            b = f.read(min(left, 4 * M))
+            if not b:
+                break
+            h.update(b); left -= len(b)
+    return h.hexdigest()
+
+class Telefon:
+    """Simulated OnePlus 6: /sys, /dev (slot partitions on sde, persist + userdata on sda with a stock GPT),
+    root file system directory, fastboot service of the installer image on TCP."""
+    def __init__(self, name):
+        self.w = os.path.join(W, name)
+        shutil.rmtree(self.w, ignore_errors=True)
+        os.makedirs(os.path.join(self.w, "sys/class/block")); os.makedirs(os.path.join(self.w, "dev"))
+        os.makedirs(os.path.join(self.w, "fb"))
+        self.devs = {}
+        self.dev("sde", None, 0)
+        i = 0
+        for s in "ab":
+            for p in ("boot", "dtbo", "abl", "modem", "xbl", "system", "vbmeta"):
+                i += 1
+                f = self.dev("sde%d" % i, p + "_" + s, M)
+                with open(f, "r+b") as x:
+                    # firmware equal in both slots except abl; boot/dtbo/system differ per slot
+                    seed = p + (s if p in ("abl", "boot", "dtbo", "system", "vbmeta") else "")
+                    x.write(hashlib.sha256(seed.encode()).digest() * (M // 32))
+        self.dev("sda", None, 0)
+        self.dev("sda1", "persist", 32 * M); self.dev("sda2", "userdata", M)
+        self.lu = os.path.join(self.w, "dev/sda")
+        nb = (24 << 30) // BS
+        with open(self.lu, "wb") as f:
+            f.truncate(nb * BS)
+            num, esz = 32, 128
+            ent = bytearray(num * esz)
+            for k, (n, s, l) in enumerate((("persist", 8, 8199), ("userdata", 8200, nb - 6))):
+                t = uuid.UUID("1b81e7e6-f50d-419b-a739-2aeef8da3335" if n == "userdata" else "6c95e238-e343-4ba8-b489-8681ed22ad0b")
+                struct.pack_into("<16s16sQQQ", ent, k * esz, t.bytes_le, uuid.uuid4().bytes_le, s, l, 0)
+                ent[k * esz + 56:k * esz + 56 + 2 * len(n)] = n.encode("utf-16le")
+            for my, alt, elba in ((1, nb - 1, 2), (nb - 1, 1, nb - 2)):
+                h = bytearray(BS)
+                struct.pack_into("<8sIIIIQQQQ16sQIII", h, 0, b"EFI PART", 0x10000, 92, 0, 0, my, alt, 6, nb - 6,
+                                 uuid.uuid4().bytes_le, elba, num, esz, zlib.crc32(ent) & 0xffffffff)
+                struct.pack_into("<I", h, 16, zlib.crc32(h[:92]) & 0xffffffff)
+                f.seek(elba * BS); f.write(ent + bytes(BS - len(ent)))
+                f.seek(my * BS); f.write(h)
+        self.mp = os.path.join(self.w, "mnt")
+        os.makedirs(self.mp)
+        cmd = os.path.join(self.w, "cmdline")
+        self.cmd = cmd
+        self.modell("enchilada", "17819")
+        self.env = dict(os.environ, PATH=os.path.join(W, "bin") + ":" + os.environ["PATH"],
+                        ENCHILADA_SYS=os.path.join(self.w, "sys"), ENCHILADA_DEV=os.path.join(self.w, "dev"),
+                        ENCHILADA_CMDLINE=cmd, ENCHILADA_TEST="1", ENCHILADA_MP=self.mp, ENCHILADA_GPT_BS=str(BS),
+                        ENCHILADA_TEST_LOG=os.path.join(self.w, "neustart.log"),
+                        LISBON_SYS=os.path.join(self.w, "sys"), LISBON_DEV=os.path.join(self.w, "dev"))
+        s = socket.socket(); s.bind(("127.0.0.1", 0)); self.port = s.getsockname()[1]; s.close()
+        self.proc = subprocess.Popen([os.path.join(W, "bin/lisbon-fastboot"), "-t", str(self.port), "-d",
+                                      os.path.join(self.w, "fb"), "-h", os.path.join(W, "bin/enchilada-installer-oem"),
+                                      "-s", SER, "-p", "enchilada", "-m", str(4 * M)], env=self.env,
+                                     stdout=open(os.path.join(self.w, "fastboot.log"), "w"), stderr=subprocess.STDOUT)
+        atexit.register(self.stop)
+        for _ in range(100):
+            if os.path.exists(os.path.join(self.w, "fb/bereit")):
+                break
+            time.sleep(0.05)
+        # boot hook of the fake bootloader: after a restart the kernel shows the partition linux of the new table
+        self.hook = os.path.join(self.w, "boot-hook")
+        open(self.hook, "w").write("#!/bin/sh\nexec python3 -I %s/hook.py %s\n" % (W, self.w))
+        os.chmod(self.hook, 0o755)
+
+    def dev(self, d, p, n):
+        pfad = os.path.join("devices", d) if p is None else os.path.join("devices", d[:3], d)
+        os.makedirs(os.path.join(self.w, "sys", pfad))
+        open(os.path.join(self.w, "sys", pfad, "ro"), "w").write("1\n")
+        open(os.path.join(self.w, "sys", pfad, "size"), "w").write("%d\n" % (n // 512))
+        open(os.path.join(self.w, "sys", pfad, "uevent"), "w").write("DEVNAME=%s\n" % d + ("PARTNAME=%s\n" % p if p else ""))
+        os.symlink(os.path.join("../..", pfad), os.path.join(self.w, "sys/class/block", d))
+        f = os.path.join(self.w, "dev", d)
+        if p or not os.path.exists(f):
+            with open(f, "wb") as x:
+                x.truncate(n)
+        if p:
+            self.devs[p] = f
+        return f
+
+    def modell(self, codename, projekt):
+        open(self.cmd, "w").write("console=null androidboot.slot_suffix=_a androidboot.serialno=%s androidboot.project_name=%s "
+                                  "androidboot.project_codename=%s\n" % (SER, projekt, codename))
+
+    def zeigen(self):
+        r = subprocess.run([os.path.join(W, "bin/enchilada-gpt"), "--geraet", self.lu, "zeigen"], capture_output=True,
+                           text=True, env=self.env)
+        return dict(z.split("=", 1) for z in r.stdout.splitlines() if "=" in z)
+
+    def all_ro(self):
+        b = os.path.join(self.w, "sys/class/block")
+        return all(open(os.path.join(b, d, "ro")).read().strip() == "1" for d in os.listdir(b))
+
+    def stop(self):
+        if self.proc.poll() is None:
+            self.proc.terminate(); self.proc.wait()
+
+open(os.path.join(W, "hook.py"), "w").write('''import os, subprocess, sys
+w = sys.argv[1]
+z = subprocess.run([os.path.join(os.path.dirname(w), "bin/enchilada-gpt"), "--geraet", os.path.join(w, "dev/sda"), "zeigen"],
+                   capture_output=True, text=True, env=dict(os.environ, ENCHILADA_GPT_BS="4096")).stdout
+if "layout=linux" in z and not os.path.exists(os.path.join(w, "sys/class/block/sda3")):
+    pfad = os.path.join("devices", "sda", "sda3")
+    os.makedirs(os.path.join(w, "sys", pfad))
+    open(os.path.join(w, "sys", pfad, "ro"), "w").write("1\\n")
+    open(os.path.join(w, "sys", pfad, "size"), "w").write("16384\\n")
+    open(os.path.join(w, "sys", pfad, "uevent"), "w").write("DEVNAME=sda3\\nPARTNAME=linux\\n")
+    os.symlink(os.path.join("../..", pfad), os.path.join(w, "sys/class/block/sda3"))
+    open(os.path.join(w, "dev/sda3"), "wb").truncate(8 << 20)
+''')
+
+def lauf(name, tel, zustand, vars_, args, stdin=""):
+    log = os.path.join(W, name + ".fb")
+    open(log, "w").close()
+    zf = os.path.join(W, name + ".zustand"); open(zf, "w").write(zustand + "\n")
+    vf = os.path.join(W, name + ".vars"); open(vf, "w").write(vars_)
+    env = dict(os.environ, FAKE_FB_LOG=log, FAKE_FB_ZUSTAND=zf, FAKE_FB_VARS=vf, FAKE_FB_SERIAL=SER,
+               FAKE_FB_PORT=str(tel.port if tel else 1), FAKE_FB_BOOT_HOOK=tel.hook if tel else "")
+    r = subprocess.run(["java", "-jar", JAR, "--model", "enchilada", "--fastboot", FAKE, "--work",
+                        os.path.join(W, name + ".arbeit"), "--wait", "20", "--update-wait", "3"] + args, env=env, input=stdin,
+                       capture_output=True, text=True, timeout=900)
+    open(os.path.join(W, name + ".log"), "w").write(r.stdout + r.stderr)
+    return r.returncode, r.stdout + r.stderr, open(log).read()
+
+def lk_vars(aktiv="b", a_unbootable="no", linux=False, product="sdm845"):
+    # format of abl on the OnePlus 6 (getvar all): "name:value", partition sizes "name: value"
+    return ("unlocked:yes\nbattery-voltage:4314\nversion-bootloader:\nvariant:SDM UFS\ncurrent-slot:%s\n"
+            "slot-retry-count:b:7\nslot-unbootable:b:no\nslot-successful:b:yes\n"
+            "slot-retry-count:a:0\nslot-unbootable:a:%s\nslot-successful:a:no\n"
+            "slot-count:2\nsecure:yes\nproduct:%s\nmax-download-size:805306368\n"
+            "partition-size:userdata: 0x1C00C0000\npartition-type:userdata:f2fs\n"
+            % (aktiv, a_unbootable, product)) + ("partition-size:linux: 0x19BFFFB000\npartition-type:linux:raw\n" if linux else "")
+
+def mkboot(path, cmdline):
+    k = os.path.join(W, "kernel"); r = os.path.join(W, "ramdisk")
+    open(k, "wb").write(os.urandom(70000)); open(r, "wb").write(os.urandom(30000))
+    subprocess.run(["python3", "-I", MKBOOT, k, r, cmdline, path], check=True, stdout=subprocess.DEVNULL)
+
+def targz(path, files):
+    with tarfile.open(path, "w:gz") as t:
+        for n, c in files:
+            i = tarfile.TarInfo(n); i.size = len(c); i.mode = 0o755 if n.endswith("systemd") else 0o644
+            t.addfile(i, io.BytesIO(c))
+
+boot = os.path.join(W, "boot.img")
+mkboot(boot, "mobile.root=PARTLABEL=linux mobile.qcomsoc=qcom/sdm845 mobile.vendor=oneplus mobile.model=enchilada console=ttyMSM0,115200 ro")
+inst = os.path.join(W, "installer.img")
+mkboot(inst, "console=ttyMSM0,115200 loglevel=4 panic=10 tuxling.installer")
+rootfs = os.path.join(W, "rootfs.tar.gz")
+targz(rootfs, [("etc/lisbon-rootfs", b"stand=NEU\n"), ("etc/os-release", b"PRETTY_NAME=\"Debian\"\n"),
+               ("usr/lib/systemd/systemd", b"neu\n"), ("etc/hosts", b"127.0.0.1\tlocalhost\n127.0.1.1\tenchilada\n"),
+               ("etc/hostname", b"enchilada\n"), ("etc/shadow", b"root:*:20000:0:99999:7:::\nmobian:$6$x:20000:0:99999:7:::\n"),
+               ("neu.bin", os.urandom(9 * M))])
+open(os.path.join(W, "id.pub"), "w").write("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITEST test@pc\n")
+def lk_schreib(fb):
+    return [z for z in fb.splitlines() if z.split(" ")[0] in ("FLASH", "AKTIV", "ERASE", "BOOT")]
+B_INST = "BOOT " + sha(inst)
+
+# ---- stock table, no --android-gib: stopped before anything is written
+t = Telefon("tel1")
+slot_b = {p: sha(f) for p, f in t.devs.items() if p.endswith("_b")}
+fw_a = {p: sha(t.devs[p + "_a"]) for p in ("abl", "modem", "xbl")}
+gpt0 = t.zeigen()
+rc, out, fb = lauf("stock-ohne-groesse", t, "lk", lk_vars(), ["install", "--installer-image", inst, "--boot", boot,
+                   "--rootfs", rootfs, "--yes"])
+check("stock table without --android-gib: rc 2, nothing written", rc == 2 and lk_schreib(fb) == [] and t.zeigen() == gpt0, out)
+
+# ---- installation on the stock table
+rc, out, fb = lauf("neu", t, "lk", lk_vars(), [
+    "install", "--installer-image", inst, "--boot", boot, "--rootfs", rootfs, "--android-gib", "7",
+    "--apps", "weiler", "--name", "op6-test", "--ssh-key", os.path.join(W, "id.pub"), "--yes"])
+check("new: rc 0", rc == 0, out)
+check("new: bootloader: boot (model), set-active a, boot, erase userdata, boot",
+      lk_schreib(fb) == [B_INST, "AKTIV a", B_INST, "ERASE userdata", B_INST], lk_schreib(fb))
+check("new: every call with -s, no flash in the bootloader", "OHNE-S" not in fb and "FLASH" not in fb)
+g = t.zeigen()
+check("new: table userdata 7 GiB + linux", g.get("layout") == "linux" and 7 << 30 <= int(g.get("userdata_bytes", 0)) < (7 << 30) + M, g)
+check("new: boot_a = boot image", sha(t.devs["boot_a"], os.path.getsize(boot)) == sha(boot))
+check("new: dtbo_a emptied", open(t.devs["dtbo_a"], "rb").read() == bytes(M))
+check("new: slot b unchanged", {p: sha(f) for p, f in t.devs.items() if p.endswith("_b")} == slot_b)
+check("new: firmware of slot a unchanged", {p: sha(t.devs[p + "_a"]) for p in fw_a} == fw_a)
+check("new: abl reported as different, not written", "abl" in out and "reported only" in out, out)
+check("new: file system created (test)", "dateisystem: test" in out, out)
+m = t.mp
+check("new: root file system installed", open(os.path.join(m, "etc/lisbon-rootfs")).read() == "stand=NEU\n"
+      and os.path.getsize(os.path.join(m, "neu.bin")) == 9 * M and not os.path.exists(os.path.join(m, "tuxling-neu")))
+check("new: update order and settings", "apps=weiler\n" in open(os.path.join(m, "var/lib/tuxling/installer/update.conf")).read()
+      and "host=" not in open(os.path.join(m, "var/lib/tuxling/installer/update.conf")).read()
+      and open(os.path.join(m, "etc/hostname")).read() == "op6-test\n"
+      and "AAAAITEST" in open(os.path.join(m, "root/.ssh/authorized_keys")).read())
+check("new: no backup (no old root file system)", not os.path.exists(os.path.join(W, "neu.arbeit/backups")))
+def neustarts():
+    # lisbon-fastboot answers OKAY first and restarts afterwards
+    for _ in range(40):
+        z = open(os.path.join(t.w, "neustart.log")).read().split("\n") if os.path.exists(os.path.join(t.w, "neustart.log")) else []
+        if z[-2:-1] == ["neustart system"]:
+            return z
+        time.sleep(0.1)
+    return z
+check("new: restarts (model check, table, end)", [x for x in neustarts() if x] == ["neustart bootloader", "neustart bootloader", "neustart system"])
+check("new: everything write-protected", t.all_ro())
+
+# ---- reinstallation, user data kept, backup of the old root file system
+os.makedirs(os.path.join(m, "home/mobian"), exist_ok=True)
+open(os.path.join(m, "home/mobian/datei"), "w").write("nutzer\n")
+open(os.path.join(m, "alt.txt"), "w").write("alt\n")
+gpt1 = t.zeigen()
+rc, out, fb = lauf("wieder", t, "lk", lk_vars(aktiv="a", linux=True), [
+    "install", "--installer-image", inst, "--boot", boot, "--rootfs", rootfs, "--backup", os.path.join(W, "sich"), "--yes"])
+check("again: rc 0", rc == 0, out)
+check("again: bootloader: boot only (slot a active already)", lk_schreib(fb) == [B_INST], lk_schreib(fb))
+check("again: table unchanged, no new file system", t.zeigen() == gpt1 and "dateisystem" not in out, out)
+sich = os.path.join(W, "sich")
+s = [os.path.join(sich, f) for f in os.listdir(sich) if f.startswith("rootfs-") and f.endswith(".tar.gz")] if os.path.isdir(sich) else []
+namen = tarfile.open(s[0]).getnames() if s else []
+check("again: backup of the old root file system (tar.gz with /home)", "./home/mobian/datei" in namen and "./alt.txt" in namen, s)
+laeufe = [os.path.join(sich, d) for d in os.listdir(sich) if os.path.isdir(os.path.join(sich, d))] if os.path.isdir(sich) else []
+check("again: rootfs-<sha256>.tar.gz in the backup folder, run with SHA256SUMS and reference only",
+      len(s) == 1 and os.path.basename(s[0]) == "rootfs-%s.tar.gz" % hashlib.sha256(open(s[0], "rb").read()).hexdigest()
+      and len(laeufe) == 1 and os.listdir(laeufe[0]) == ["SHA256SUMS"]
+      and "../" + os.path.basename(s[0]) in open(os.path.join(laeufe[0], "SHA256SUMS")).read()
+      and subprocess.run(["sha256sum", "-c", "--quiet", "SHA256SUMS"], cwd=laeufe[0]).returncode == 0, (s, laeufe))
+check("again: /home stays, old system gone", open(os.path.join(m, "home/mobian/datei")).read() == "nutzer\n"
+      and not os.path.exists(os.path.join(m, "alt.txt")))
+check("again: dtbo_a empty already", "empty already" in out, out)
+
+# ---- changing the size of userdata moves linux: only with --sauber
+rc, out, fb = lauf("groesse", t, "lk", lk_vars(aktiv="a", linux=True), [
+    "install", "--installer-image", inst, "--boot", boot, "--rootfs", rootfs, "--android-gib", "9", "--no-backup", "--yes"])
+check("new userdata size without --clean: rc 2, table unchanged", rc == 2 and t.zeigen() == gpt1, out)
+
+# ---- repair from the running installer image
+open(t.devs["dtbo_a"], "r+b").write(b"\xd7\xb7\xab\x1e" + bytes(M - 4))
+open(t.devs["boot_a"], "r+b").write(bytes(M))
+rc, out, fb = lauf("reparieren", t, "image", lk_vars(aktiv="a", linux=True), [
+    "repair", "--boot", boot, "--yes"])
+check("repair: rc 0, dtbo_a empty, boot_a = boot image, root file system stays", rc == 0 and open(t.devs["dtbo_a"], "rb").read() == bytes(M)
+      and sha(t.devs["boot_a"], os.path.getsize(boot)) == sha(boot)
+      and open(os.path.join(m, "home/mobian/datei")).read() == "nutzer\n", out)
+
+# ---- refusals
+for name, zustand, v, args, code in (
+        ("slot-b", "lk", lk_vars(), ["--slot", "b"], 2),
+        ("produkt", "lk", lk_vars(product="sdm660"), [], 4),
+        ("fw-ohne-grund", "lk", lk_vars(linux=True), ["--copy-firmware"], 2),
+        ("a-unstartbar", "lk", lk_vars(a_unbootable="yes", linux=True), [], 4),
+        ("boot-als-installer", "lk", lk_vars(linux=True), ["--boot-statt"], 2)):
+    extra = [a for a in args if a != "--boot-statt"]
+    b = inst if "--boot-statt" in args else boot
+    rc, out, fb = lauf(name, t, zustand, v, ["install", "--installer-image", inst, "--boot", b, "--rootfs", rootfs,
+                                              "--no-backup", "--yes"] + extra)
+    check("refused %-18s rc %d, nothing written" % (name, code), rc == code and lk_schreib(fb) == [], out)
+v2 = os.path.join(W, "v2.img")
+d = bytearray(open(boot, "rb").read()); struct.pack_into("<I", d, 40, 2); open(v2, "wb").write(d)
+rc, out, fb = lauf("v2", t, "lk", lk_vars(linux=True), ["repair", "--installer-image", inst, "--boot", v2, "--yes"])
+check("refused boot image v2: rc 2", rc == 2 and lk_schreib(fb) == [], out)
+
+# ---- another model (OnePlus 6T: abl reports product sdm845 as well): stopped before any write, set-active included
+t.modell("fajita", "18801")
+vorher = {p: sha(f) for p, f in t.devs.items()}
+gpt2 = t.zeigen()
+for name, v in (("6t-aktiv-b", lk_vars(aktiv="b", linux=True)), ("6t-aktiv-a", lk_vars(aktiv="a", linux=True))):
+    rc, out, fb = lauf(name, t, "lk", v, ["install", "--installer-image", inst, "--boot", boot, "--rootfs", rootfs,
+                                         "--no-backup", "--yes"])
+    check("refused %-18s rc 4, boot only, nothing written" % name, rc == 4 and lk_schreib(fb) == [B_INST]
+          and "fajita" in out and {p: sha(f) for p, f in t.devs.items()} == vorher and t.zeigen() == gpt2, out)
+t.modell("enchilada", "17819")
+
+# ---- --firmware-kopieren when abl reports slot a unbootable: only the differing partitions, b -> a
+rc, out, fb = lauf("fw", t, "lk", lk_vars(aktiv="a", a_unbootable="yes", linux=True), [
+    "repair", "--installer-image", inst, "--boot", boot, "--copy-firmware", "--yes"])
+check("copy-firmware: rc 0, set-active a, abl_a = abl_b, modem unchanged",
+      rc == 0 and lk_schreib(fb) == [B_INST, "AKTIV a", B_INST] and sha(t.devs["abl_a"]) == sha(t.devs["abl_b"])
+      and sha(t.devs["modem_a"]) == fw_a["modem"] and {p: sha(f) for p, f in t.devs.items() if p.endswith("_b")} == slot_b, out)
+
+# ---- pruefen in the bootloader
+# ---- backup twice in the running installer image: one file per content
+s3 = os.path.join(W, "sich3")
+for n in ("sichern-1", "sichern-2"):
+    rc, out, fb = lauf(n, t, "image", lk_vars(aktiv="a", linux=True), ["--model", "enchilada", "backup", "--backup", s3])
+    check(n + ": rc 0", rc == 0, out)
+dateien = [f for f in os.listdir(s3) if os.path.isfile(os.path.join(s3, f))] if os.path.isdir(s3) else []
+laeufe = [os.path.join(s3, d) for d in os.listdir(s3) if os.path.isdir(os.path.join(s3, d))] if os.path.isdir(s3) else []
+check("backup twice: one rootfs-<sha256>.tar.gz, two runs with a reference, checksums match",
+      len(dateien) == 1 and dateien[0].startswith("rootfs-") and len(laeufe) == 2 and "same content already" in out
+      and all(os.listdir(d) == ["SHA256SUMS"] and subprocess.run(["sha256sum", "-c", "--quiet", "SHA256SUMS"], cwd=d).returncode == 0
+              for d in laeufe), (dateien, laeufe, out))
+rc, out, fb = lauf("pruefen", t, "lk", lk_vars(), ["check"])
+check("check: slots with the state of abl", rc == 0 and "a bootable, not successful, tries 0" in out
+      and "b bootable, successful, tries 7" in out, out)
+t.stop()
+sys.exit(0 if ok else 1)
+PYEOF

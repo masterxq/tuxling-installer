@@ -1,0 +1,21 @@
+{
+  "id": "firmware-touch",
+  "titel": "Touch firmware of the ILITEK TDDI (60 and 120 Hz)",
+  "standard": true,
+  "dateien": [
+    {
+      "quelle": "ext4:vendor_a:/firmware/ILITEK_FW",
+      "ziel": "firmware/ilitek/ILITEK_FW",
+      "sha256": {
+        "S3RLS32.114-25-13": "e810d5411e9fe191252e935deac2269d3885672e1ecd8335b3d62e23d9169e3b"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/firmware/ILITEK_FW_120hz",
+      "ziel": "firmware/ilitek/ILITEK_FW_120hz",
+      "sha256": {
+        "S3RLS32.114-25-13": "7f03c771d91ea470ffdff65b40a8b940976fd0c990541413e28c5a5edf328cee"
+      }
+    }
+  ]
+}

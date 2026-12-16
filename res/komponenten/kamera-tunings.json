@@ -1,0 +1,42 @@
+{
+  "id": "kamera-tunings",
+  "titel": "Camera tunings (libcamera mtkisp50) and fixed inputs of the per-unit calibration",
+  "standard": true,
+  "dateien": [
+    {
+      "quelle": "kalibrierung:ov64b40.yaml",
+      "ziel": "kamera/mtkisp50/ov64b40.yaml",
+      "sha256": {
+        "S3RLS32.114-25-13": "d6720b67fbfc95248a513426231fab63ec225b3ebabeec9ca96f479de95a13e8"
+      }
+    },
+    {
+      "quelle": "kalibrierung:ov16a1q.yaml",
+      "ziel": "kamera/mtkisp50/ov16a1q.yaml",
+      "sha256": {
+        "S3RLS32.114-25-13": "6c5f01f8ae5df06b2f904c07e1ede07dda49c1e514b9c7924e1c5a175faf346b"
+      }
+    },
+    {
+      "quelle": "kalibrierung:s5k5e9.yaml",
+      "ziel": "kamera/mtkisp50/s5k5e9.yaml",
+      "sha256": {
+        "S3RLS32.114-25-13": "256676d2793df431f09e43aa19e51eb25a0a77d8992721812ae8e7f1e175cc84"
+      }
+    },
+    {
+      "quelle": "kalibrierung:s5k4h7.yaml",
+      "ziel": "kamera/mtkisp50/s5k4h7.yaml",
+      "sha256": {
+        "S3RLS32.114-25-13": "eae2a4e1ecb3f62b5f2c6f60c7268b9c63974c55dbf7112444dfc1dcc9e41ef1"
+      }
+    },
+    {
+      "quelle": "kalibrierung:exemplar.json",
+      "ziel": "kamera/exemplar.json",
+      "sha256": {
+        "S3RLS32.114-25-13": "7ce654cace208351ff6ccc8fe4a1431d133f031f6b2e7cb74b6731830a46e4ff"
+      }
+    }
+  ]
+}

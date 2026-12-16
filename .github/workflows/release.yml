@@ -1,0 +1,63 @@
+# Makes a release of the chosen commit of main. Started by hand with the version number:
+#   gh workflow run release -f version=1.2.3
+# Runs the checks of the workflow ci, builds tuxling-installer-<version>-linux.tar.gz with SHA256SUMS and puts both
+# into a draft release. Nothing is public until the draft is published; publishing it creates the tag v<version> on
+# that commit.
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version x.y.z (without the leading v)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: check
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Version and branch
+        run: |
+          case "$VERSION" in
+            *[!0-9.]*|.*|*.|*..*) echo "version x.y.z expected: $VERSION" >&2; exit 1 ;;
+            *.*.*.*) echo "version x.y.z expected: $VERSION" >&2; exit 1 ;;
+            *.*.*) ;;
+            *) echo "version x.y.z expected: $VERSION" >&2; exit 1 ;;
+          esac
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "releases are made from main, not $GITHUB_REF" >&2; exit 1; }
+          if git rev-parse -q --verify "refs/tags/v$VERSION" > /dev/null; then
+            echo "tag v$VERSION exists already" >&2; exit 1
+          fi
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "release v$VERSION exists already (draft or published)" >&2; exit 1
+          fi
+      - name: JDK 21 of the runner image
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+      - name: Release archive
+        run: |
+          # the tag exists only in this checkout, it gives the build its version
+          git tag "v$VERSION"
+          ./build.sh release
+          test -f "out/tuxling-installer-$VERSION-linux.tar.gz"
+      - name: Draft release
+        run: |
+          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "tuxling-installer $VERSION" \
+            --generate-notes "out/tuxling-installer-$VERSION-linux.tar.gz" out/SHA256SUMS

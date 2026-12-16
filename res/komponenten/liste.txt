@@ -1,0 +1,9 @@
+# Components of the stock data in this order (IDs as in docs/interface.md); one <id>.json per ID
+firmware-funk
+firmware-ton
+firmware-touch
+kamera-tunings
+sprachparameter
+sensor-einstellungen
+gnss-laufzeit
+fingerabdruck-laufzeit

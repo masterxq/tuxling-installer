@@ -1,0 +1,14 @@
+#!/bin/sh
+# Starts tuxling-installer: the jar next to this script (release archive) or out/tuxling-installer.jar (checkout).
+# Without arguments the graphical assistant opens; --help lists the commands. Needs Java 21 or newer and fastboot.
+set -eu
+d=$(dirname "$(readlink -f "$0")")
+jar=$d/tuxling-installer.jar
+[ -f "$jar" ] || jar=$d/out/tuxling-installer.jar
+[ -f "$jar" ] || { echo "tuxling-installer: $jar missing (./build.sh)" >&2; exit 1; }
+command -v java >/dev/null 2>&1 || { echo "tuxling-installer: java not found (Java 21 or newer is needed)" >&2; exit 1; }
+v=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java\.specification\.version = //p')
+case "$v" in
+1.*|[0-9]|1[0-9]|20) echo "tuxling-installer: Java $v found, 21 or newer is needed" >&2; exit 1 ;;
+esac
+exec java -jar "$jar" "$@"
