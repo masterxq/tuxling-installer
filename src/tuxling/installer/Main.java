@@ -35,6 +35,8 @@ public final class Main {
               repair                  write firmware, stock data and boot image again; root file system, apps and
                                       data stay
               log [FILE]              fetch the log of the installer image
+              images [--clean]        releases of tuxling and the packages downloaded to <work>/images; --clean
+                                      deletes the downloaded packages
               back-to-android         after a stop: back to the bootloader, make the Android slot active, start
                                       Android (--erase-userdata after a changed partition table)
               back-to-bootloader      after a stop: restart the installer image into the bootloader
@@ -61,9 +63,12 @@ public final class Main {
                                       otherwise the run stops
 
             tuxling:
-              --tuxling FILE          tuxling package tuxling-lisbon-<version>.zip: installer image, boot image and
-                                      root file system with their checksums
-              Expert, instead of --tuxling:
+              --tuxling latest|VERSION|FILE
+                                      tuxling package tuxling-lisbon-<version>.zip (installer image, boot image and
+                                      root file system with their checksums): the newest release, the release
+                                      VERSION, or a file. A release is downloaded once to <work>/images and checked
+                                      against the sha256 of the release (command images)
+              Single files instead of --tuxling:
               --installer-image FILE  installer image (written to boot_<slot> when the phone is in the bootloader;
                                       replaces an older installer image that runs already)
               --boot FILE             our boot image for boot_<slot>
@@ -193,6 +198,7 @@ public final class Main {
         List<String> pflege = null;
         String befehl = null;
         boolean debsGesetzt = false;
+        String tuxling = null;
         for (int i = 0; i < args.length; i++) {
             String x = args[i];
             switch (x) {
@@ -207,7 +213,7 @@ public final class Main {
                     if (!a.slot.equals("a") && !a.slot.equals("b")) throw new IllegalArgumentException("--slot a|b");
                 }
                 case "--installer-image" -> a.installerImage = Path.of(wert(args, ++i, x));
-                case "--tuxling" -> a.tuxling = Path.of(wert(args, ++i, x));
+                case "--tuxling" -> tuxling = wert(args, ++i, x);
                 case "--erase-userdata" -> a.userdataLoeschen = true;
                 case "--record-image" -> pflege = List.of(x, wert(args, ++i, x), wert(args, ++i, x), wert(args, ++i, x));
                 case "--fastboot" -> a.fastboot = wert(args, ++i, x);
@@ -252,6 +258,7 @@ public final class Main {
         if (pflege != null && pflege.get(0).equals("--record-image")) return bildAufnehmen(pflege, a, aus);
         if (pflege != null) return pflege(pflege, a, Meldung.KONSOLE);
         if (befehl == null) throw new IllegalArgumentException("command missing (--help)");
+        if (befehl.equals("images")) return images(a, aus);
         if (!a.modell.equals("lisbon") && !Enchilada.ist(a)) throw new IllegalArgumentException("model " + a.modell + " is not supported");
         if (!Enchilada.ist(a) && (a.sauber || a.ohneSicherung || a.firmwareKopieren))
             throw new IllegalArgumentException("--clean, --no-backup, --copy-firmware only with --model enchilada");
@@ -260,6 +267,10 @@ public final class Main {
         if (!debsGesetzt && Files.isDirectory(a.arbeit.resolve("debs"))) a.debs = a.arbeit.resolve("debs");
         a.befehl = befehl;
         Meldung log = a.json ? jsonMeldung(aus) : Meldung.KONSOLE;
+        if (tuxling != null) {
+            boolean wahl = Bezug.istWahl(tuxling) && !Files.exists(Path.of(tuxling));
+            a.tuxling = wahl ? Bezug.waehle(tuxling, a.modell, a.arbeit, log) : Path.of(tuxling);
+        }
         switch (befehl) {
             case "check", "content" -> {
                 Fastboot fb = new Fastboot(a.fastboot, Ablauf.serial(a), a.json ? Meldung.STILL : log);
@@ -481,6 +492,25 @@ public final class Main {
     }
 
     static final String PROGRAMM = "java -jar tuxling-installer.jar";
+
+    /** images: releases and downloaded packages; with --clean the downloaded packages are deleted. */
+    private static int images(Auftrag a, PrintStream aus) throws IOException {
+        Path o = Bezug.ordner(a.arbeit);
+        if (a.sauber) {
+            aus.println("Deleted " + Hilfe.groesse(Bezug.aufraeumen(a.arbeit, null)) + " in " + o);
+            return 0;
+        }
+        try {
+            List<Bezug.Ausgabe> l = Bezug.liste(a.modell, a.arbeit);
+            for (Bezug.Ausgabe x : l) aus.println(x.text());
+            if (l.isEmpty()) aus.println("no release with a package for " + a.modell);
+        } catch (IOException e) {
+            aus.println("WARNING: release list not loaded (" + e.getMessage() + ")");
+        }
+        aus.println("Downloaded packages: " + o + " (" + Hilfe.groesse(Bezug.belegt(a.arbeit)) + ")");
+        for (Path p : Bezug.vorhanden(a.modell, a.arbeit)) aus.println("  " + p.getFileName() + ", " + Hilfe.groesse(Files.size(p)));
+        return 0;
+    }
 
     /** --record-image FILE KIND VERSION: entry in <work>/known-images.txt. */
     static int bildAufnehmen(List<String> p, Auftrag a, PrintStream aus) throws IOException {

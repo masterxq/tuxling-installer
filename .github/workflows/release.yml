@@ -1,52 +1,59 @@
-# Makes a release of the chosen commit of main. Started by hand with the version number:
-#   gh workflow run release -f version=1.2.3
-# Runs the checks of the workflow ci, builds tuxling-installer-<version>-linux.tar.gz with SHA256SUMS and puts both
-# into a draft release. Nothing is public until the draft is published; publishing it creates the tag v<version> on
-# that commit.
+# Makes the release named in the file version when main gets a commit and that release does not exist yet: a new
+# version is released by changing the file. Runs the checks of the workflow ci, builds
+# tuxling-installer-<version>-linux.tar.gz with SHA256SUMS and publishes both as release v<version> (which creates the
+# tag on that commit). Pull requests build and check with the workflow ci and release nothing.
 name: release
 
 on:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: Version x.y.z (without the leading v)
-        required: true
-        type: string
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      missing: ${{ steps.v.outputs.missing }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        run: |
+          VERSION=$(cat version)
+          case "$VERSION" in
+            *[!0-9.]*|.*|*.|*..*|*.*.*.*) echo "version x.y.z expected: $VERSION" >&2; exit 1 ;;
+            *.*.*) ;;
+            *) echo "version x.y.z expected: $VERSION" >&2; exit 1 ;;
+          esac
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if gh release view "v$VERSION" > /dev/null 2>&1; then echo "missing=no" >> "$GITHUB_OUTPUT"
+          else echo "missing=yes" >> "$GITHUB_OUTPUT"; fi
+
   check:
+    needs: version
+    if: needs.version.outputs.missing == 'yes'
     uses: ./.github/workflows/ci.yml
 
   release:
-    needs: check
+    needs: [version, check]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     env:
-      VERSION: ${{ inputs.version }}
+      VERSION: ${{ needs.version.outputs.version }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Version and branch
-        run: |
-          case "$VERSION" in
-            *[!0-9.]*|.*|*.|*..*) echo "version x.y.z expected: $VERSION" >&2; exit 1 ;;
-            *.*.*.*) echo "version x.y.z expected: $VERSION" >&2; exit 1 ;;
-            *.*.*) ;;
-            *) echo "version x.y.z expected: $VERSION" >&2; exit 1 ;;
-          esac
-          [ "$GITHUB_REF" = refs/heads/main ] || { echo "releases are made from main, not $GITHUB_REF" >&2; exit 1; }
-          if git rev-parse -q --verify "refs/tags/v$VERSION" > /dev/null; then
-            echo "tag v$VERSION exists already" >&2; exit 1
-          fi
-          if gh release view "v$VERSION" > /dev/null 2>&1; then
-            echo "release v$VERSION exists already (draft or published)" >&2; exit 1
-          fi
       - name: JDK 21 of the runner image
         run: |
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
@@ -57,7 +64,7 @@ jobs:
           git tag "v$VERSION"
           ./build.sh release
           test -f "out/tuxling-installer-$VERSION-linux.tar.gz"
-      - name: Draft release
+      - name: Release
         run: |
-          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "tuxling-installer $VERSION" \
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "tuxling-installer $VERSION" \
             --generate-notes "out/tuxling-installer-$VERSION-linux.tar.gz" out/SHA256SUMS

@@ -30,6 +30,7 @@ import javax.swing.ButtonGroup;
 import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JFileChooser;
@@ -83,17 +84,16 @@ public final class Gui {
     private final JLabel status = new JLabel(" ");
     private String pin2 = "";
     private Erkennung.Ergebnis erkennung;  // content of the slots (bootloader: both, installer image: the other one)
-    private boolean erkennungLaeuft, experte;
+    private boolean erkennungLaeuft;
     private final JCheckBox sicherungGeraet = new JCheckBox("", true), sicherungRootfs = new JCheckBox("Root file system area (/mobian as tar.gz)", false);
 
     private Gui() {
         zuletzt = new LinkedHashMap<>(Zuletzt.laden(Zuletzt.datei()));
         tuxPfad = pfad("tuxling");
-        instPfad = pfad("installer");
-        bootPfad = pfad("boot");
-        rootPfad = pfad("rootfs");
-        experte = tuxPfad == null && bootPfad != null;
-        dateienSetzen();
+        if (tuxPfad != null && !Files.isRegularFile(tuxPfad)) tuxPfad = null;
+        eigeneDatei = tuxPfad != null && !tuxPfad.toAbsolutePath().startsWith(Bezug.ordner(a.arbeit).toAbsolutePath());
+        a.tuxling = tuxPfad;
+        ladeAusgaben();
         if (zuletzt.containsKey("stock")) a.stock = zuletzt.get("stock");
         if (!a.stock.equals("phone") && !a.stock.isEmpty()) zuletzt.put("stockdatei", a.stock);
         a.kalibrierungen = pfad("kalibrierungen");
@@ -105,26 +105,93 @@ public final class Gui {
         if (ssh != null) a.sshSchluessel = ssh.toString();
     }
 
-    private Path tuxPfad, instPfad, bootPfad, rootPfad;
+    private Path tuxPfad;
+    private boolean eigeneDatei;           // a file of the user instead of a release
+    private List<Bezug.Ausgabe> ausgaben;  // releases, null = not asked yet or not reachable
+    private String ausgabenFehler, ladeText;
+    private boolean ausgabenLaeuft, ladeLaeuft;
 
-    /** The order gets either the tuxling package or (expert) the three single files. */
-    private void dateienSetzen() {
-        a.tuxling = experte ? null : tuxPfad;
-        a.installerImage = experte ? instPfad : null;
-        a.boot = experte ? bootPfad : null;
-        a.rootfs = experte && a.neu() ? rootPfad : null;
+    /** Asks for the release list in the background (page 1 shows it when it arrives). */
+    private void ladeAusgaben() {
+        ausgabenLaeuft = true;
+        ausgabenFehler = null;
+        Thread t = new Thread(() -> {
+            List<Bezug.Ausgabe> l = null;
+            String fehler = null;
+            try {
+                l = Bezug.liste(a.modell, a.arbeit);
+            } catch (IOException | RuntimeException e) {
+                fehler = e.getMessage();
+            }
+            List<Bezug.Ausgabe> liste = l;
+            String f2 = fehler;
+            SwingUtilities.invokeLater(() -> {
+                ausgaben = liste;
+                ausgabenFehler = f2;
+                ausgabenLaeuft = false;
+                // without a choice so far: the newest release if it is downloaded already
+                if (!eigeneDatei && tuxPfad == null && liste != null && !liste.isEmpty() && liste.get(0).lokal() != null)
+                    tuxPfad = liste.get(0).lokal();
+                if (s == 0) zeige();
+            });
+        }, "releases");
+        t.setDaemon(true);
+        t.start();
     }
+
+    /** Downloads the package of a release in the background and chooses it. */
+    private void ladePaket(Bezug.Ausgabe x) {
+        ladeLaeuft = true;
+        ladeText = "Download starts …";
+        zeige();
+        Meldung m = new Meldung() {
+            private long zuletztGezeigt;
+
+            private void zeig(String t) {
+                SwingUtilities.invokeLater(() -> { ladeText = t; if (ladeMarke != null) ladeMarke.setText(t); });
+            }
+
+            public void info(String text) { zeig(text); }
+
+            public void warnung(String text) { zeig(text); }
+
+            @Override
+            public void fortschritt(String was, long jetzt, long gesamt) {
+                long t = System.currentTimeMillis();
+                if (t - zuletztGezeigt < 300 && jetzt < gesamt) return;
+                zuletztGezeigt = t;
+                zeig(was + ": " + Hilfe.groesse(jetzt) + " of " + Hilfe.groesse(gesamt) + (gesamt > 0 ? " (" + jetzt * 100 / gesamt + " %)" : ""));
+            }
+        };
+        Thread t = new Thread(() -> {
+            Path p = null;
+            String fehler = null;
+            try {
+                p = Bezug.lade(x, a.arbeit, m);
+            } catch (IOException | RuntimeException e) {
+                fehler = e.getMessage();
+            }
+            Path pfad = p;
+            String f2 = fehler;
+            SwingUtilities.invokeLater(() -> {
+                ladeLaeuft = false;
+                ladeText = f2 == null ? null : "Download failed: " + f2;
+                if (pfad != null) { tuxPfad = pfad; eigeneDatei = false; }
+                ladeAusgaben();
+                if (s == 0) zeige();
+            });
+        }, "download");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private JLabel ladeMarke;
 
     /** Checks of the files of page 1 (no error = Next possible). */
     private List<Dateien.Befund> dateiBefunde() {
-        dateienSetzen();
+        a.tuxling = tuxPfad;
         List<Dateien.Befund> l = new ArrayList<>();
-        if (!experte) l.add(befund("tuxling", a.tuxling, () -> Dateien.tuxling(a.tuxling)));
-        else {
-            l.add(befund("installer", a.installerImage, () -> Dateien.installer(a.installerImage)));
-            l.add(befund("boot", a.boot, () -> Dateien.boot(a.boot)));
-            if (a.neu()) l.add(befund("rootfs", a.rootfs, () -> Dateien.rootfs(a.rootfs)));
-        }
+        l.add(befund("tuxling", a.tuxling, () -> Dateien.tuxling(a.tuxling)));
         return l;
     }
 
@@ -333,10 +400,7 @@ public final class Gui {
         Map<String, String> m = new LinkedHashMap<>(zuletzt);
         if (tuxPfad != null) m.put("tuxling", tuxPfad.toString());
         else m.remove("tuxling");
-        if (experte && instPfad != null) m.put("installer", instPfad.toString());
-        if (experte && bootPfad != null) m.put("boot", bootPfad.toString());
-        if (experte && rootPfad != null) m.put("rootfs", rootPfad.toString());
-        if (!experte) { m.remove("installer"); m.remove("boot"); m.remove("rootfs"); }
+        m.remove("installer"); m.remove("boot"); m.remove("rootfs");
         m.put("stock", a.stock);
         if (a.kalibrierungen != null) m.put("kalibrierungen", a.kalibrierungen.toString());
         if (a.firmware != null) m.put("firmware", a.firmware.toString());
@@ -386,21 +450,129 @@ public final class Gui {
                 () -> a.befehl = "repair"));
         p.add(abstand(10));
         JPanel k = karte("tuxling");
-        if (!experte) {
-            k.add(grau(umbruch("One package per tuxling version, like the stock package of Android: tuxling-lisbon-<version>.zip"
-                    + " with the installer image, the boot image and the root file system and their checksums.")));
-            k.add(dateiZeile("tuxling package", tuxPfad, false, x -> { tuxPfad = x; zeige(); }));
-        } else {
-            k.add(dateiZeile("Installer image", instPfad, false, x -> { instPfad = x; zeige(); }));
-            k.add(dateiZeile("Boot image", bootPfad, false, x -> { bootPfad = x; zeige(); }));
-            if (a.neu()) k.add(dateiZeile("Root file system", rootPfad, false, x -> { rootPfad = x; zeige(); }));
-        }
-        for (Dateien.Befund b : dateiBefunde()) k.add(befundZeile(b));
-        JCheckBox ex = new JCheckBox("Expert options: single files instead of a package", experte);
-        ex.setOpaque(false);
-        ex.addActionListener(e -> { experte = ex.isSelected(); zeige(); });
-        k.add(ex);
+        k.add(grau(umbruch("One package per tuxling version (tuxling-lisbon-<version>.zip) with the installer image, the boot image"
+                + " and the root file system and their checksums. Later updates come through the package manager of the phone,"
+                + " so any release is a good start.")));
+        paketWahl(k);
+        if (tuxPfad != null || eigeneDatei) for (Dateien.Befund b : dateiBefunde()) k.add(befundZeile(b));
+        ablageZeile(k);
         p.add(k);
+    }
+
+    private record Eintrag(String text, Bezug.Ausgabe ausgabe, Path datei, boolean eigene) {
+        @Override
+        public String toString() { return text; }
+    }
+
+    /** Choice of the package: the releases (newest first), packages downloaded earlier, or a file of the user. */
+    private void paketWahl(JPanel k) {
+        List<Eintrag> l = new ArrayList<>();
+        Eintrag gewaehlt = null;
+        if (ausgaben != null) for (Bezug.Ausgabe x : ausgaben) l.add(new Eintrag(x.text(), x, x.lokal(), false));
+        try {
+            for (Path d : Bezug.vorhanden(a.modell, a.arbeit)) {
+                boolean bekannt = false;
+                for (Eintrag e : l) bekannt |= d.equals(e.datei());
+                if (!bekannt) l.add(new Eintrag(d.getFileName() + ", " + Hilfe.groesse(Files.size(d)) + ", downloaded", null, d, false));
+            }
+        } catch (IOException e) {
+            // shown as not downloaded
+        }
+        Eintrag eigen = new Eintrag("File on this computer …", null, null, true);
+        l.add(eigen);
+        if (eigeneDatei) gewaehlt = eigen;
+        else {
+            for (Eintrag e : l) if (tuxPfad != null && tuxPfad.equals(e.datei())) gewaehlt = e;
+            if (gewaehlt == null && wunsch != null) for (Eintrag e : l) if (e.ausgabe() != null && e.ausgabe().fassung().equals(wunsch)) gewaehlt = e;
+            if (gewaehlt == null) gewaehlt = l.get(0);
+        }
+        JComboBox<Eintrag> c = new JComboBox<>(l.toArray(new Eintrag[0]));
+        c.setSelectedItem(gewaehlt);
+        c.setEnabled(!ladeLaeuft);
+        c.addActionListener(e -> {
+            Eintrag x = (Eintrag) c.getSelectedItem();
+            if (x == null) return;
+            eigeneDatei = x.eigene();
+            wunsch = x.ausgabe() != null ? x.ausgabe().fassung() : null;
+            tuxPfad = x.eigene() ? pfad("eigen") : x.datei();
+            ladeText = null;
+            zeige();
+        });
+        k.add(feldZeile("Version", c));
+        if (ausgabenLaeuft) k.add(grau("Asking for the releases …"));
+        else if (ausgabenFehler != null) {
+            JPanel z = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 2));
+            z.setOpaque(false);
+            z.setAlignmentX(Component.LEFT_ALIGNMENT);
+            z.add(farbig("Releases not reachable (" + ausgabenFehler + ")   ", WARN));
+            JButton b = new JButton("Try again");
+            b.addActionListener(e -> { ladeAusgaben(); zeige(); });
+            z.add(b);
+            k.add(z);
+        }
+        if (gewaehlt.eigene()) {
+            k.add(dateiZeile("tuxling package", tuxPfad, false, x -> { tuxPfad = x; if (x != null) zuletzt.put("eigen", x.toString()); zeige(); }));
+        } else if (gewaehlt.datei() == null && gewaehlt.ausgabe() != null) {
+            Bezug.Ausgabe x = gewaehlt.ausgabe();
+            JPanel z = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 2));
+            z.setOpaque(false);
+            z.setAlignmentX(Component.LEFT_ALIGNMENT);
+            JButton b = new JButton("Download (" + Hilfe.groesse(x.bytes()) + ")");
+            b.setEnabled(!ladeLaeuft);
+            b.addActionListener(e -> ladePaket(x));
+            z.add(b);
+            ladeMarke = new JLabel(ladeText == null ? "" : "   " + ladeText);
+            ladeMarke.setForeground(ladeText != null && ladeText.startsWith("Download failed") ? FEHLER : GRAU);
+            z.add(ladeMarke);
+            k.add(z);
+        }
+    }
+
+    private String wunsch;                 // release chosen in the list (version), null = the first entry
+
+    /** Where the downloaded packages lie and how much room they take, with the way to remove them. */
+    private void ablageZeile(JPanel k) {
+        Path o = Bezug.ordner(a.arbeit);
+        long bytes = 0;
+        int n = 0;
+        try {
+            bytes = Bezug.belegt(a.arbeit);
+            n = Bezug.vorhanden(a.modell, a.arbeit).size();
+        } catch (IOException e) {
+            // shown as empty
+        }
+        JPanel z = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 2));
+        z.setOpaque(false);
+        z.setAlignmentX(Component.LEFT_ALIGNMENT);
+        k.add(grau(umbruch("Downloads are kept in " + o + " (" + n + (n == 1 ? " package, " : " packages, ") + Hilfe.groesse(bytes) + ")")));
+        if (bytes > 0) {
+            JButton auf = new JButton("Open folder");
+            auf.addActionListener(e -> {
+                try {
+                    java.awt.Desktop.getDesktop().open(o.toFile());
+                } catch (IOException | RuntimeException x) {
+                    fehler("Open " + o + ": " + x.getMessage());
+                }
+            });
+            z.add(auf);
+            z.add(Box.createHorizontalStrut(8));
+            JButton weg = new JButton("Clean up");
+            weg.setEnabled(!ladeLaeuft);
+            weg.addActionListener(e -> {
+                Path behalten = !eigeneDatei ? tuxPfad : null;
+                String frage = "Delete the downloaded packages in " + o + (behalten != null ? " except " + behalten.getFileName() : "") + "?";
+                if (JOptionPane.showConfirmDialog(f, frage, "Clean up", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+                try {
+                    Bezug.aufraeumen(a.arbeit, behalten);
+                } catch (IOException x) {
+                    fehler("Clean up: " + x.getMessage());
+                }
+                ladeAusgaben();
+                zeige();
+            });
+            z.add(weg);
+        }
+        k.add(z);
     }
 
     private JLabel befundZeile(Dateien.Befund b) {
@@ -1003,7 +1175,7 @@ public final class Gui {
                 zeige();
             });
             if (!g.userspace() && !Ablauf.pruefeBootloader(g, a.modell).isEmpty()) return new Object[] {g, null};
-            dateienSetzen();
+            a.tuxling = tuxPfad;
             return new Object[] {g, Ablauf.erkenne(fb, g, a, meldung())};
         }, r -> {
             erkennungLaeuft = false;
@@ -1040,7 +1212,7 @@ public final class Gui {
         a.lage.androidFassung = o != null && o.android() ? o.boot().fassung() : null;
         hintergrund("Start the installer image", () -> {
             Fastboot fb = new Fastboot(a.fastboot, geraet.serial(), meldung());
-            dateienSetzen();
+            a.tuxling = tuxPfad;
             Ablauf.pruefeDateien(a);
             Dateien.Teile t = Dateien.teile(a, meldung());
             a.lage.schritt("Start the installer image", "running");
@@ -1063,7 +1235,7 @@ public final class Gui {
     private void pruefeImage() {
         hintergrund("Check the installer image", () -> {
             Fastboot fb = new Fastboot(a.fastboot, geraet.serial(), meldung());
-            dateienSetzen();
+            a.tuxling = tuxPfad;
             Ablauf.pruefeDateien(a);
             Dateien.Teile t = Dateien.teile(a, meldung());
             Ablauf.ersetzeAeltereImage(fb, geraet, a.slot, t.installer(), a, meldung());
@@ -1128,7 +1300,7 @@ public final class Gui {
 
     private void installiere() {
         laeuft = true;
-        dateienSetzen();
+        a.tuxling = tuxPfad;
         fuss();
         Meldung m = meldung();
         Thread t = new Thread(() -> {

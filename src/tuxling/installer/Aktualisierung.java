@@ -327,7 +327,8 @@ public final class Aktualisierung {
         if (ziel.startsWith("http://")) { weiter(in, out, methode, ziel, k, bytes); return; }
         if (!ziel.startsWith("/tuxling/")) { antwort(out, 403, "Forbidden", "text/plain", new byte[0]); return; }
         int f = ziel.indexOf('?');
-        String pfad = f < 0 ? ziel : ziel.substring(0, f);
+        // apt escapes the path (a "+" of a version arrives as %2b)
+        String pfad = java.net.URLDecoder.decode((f < 0 ? ziel : ziel.substring(0, f)).replace("+", "%2B"), StandardCharsets.UTF_8);
         Map<String, String> m = abfrage(f < 0 ? null : ziel.substring(f + 1));
         if (!token.equals(m.get("token"))) { antwort(out, 403, "Forbidden", "text/plain", new byte[0]); return; }
         if (methode.equals("GET") && pfad.equals("/tuxling/hello")) {

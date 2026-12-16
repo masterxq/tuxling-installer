@@ -16,7 +16,7 @@ import java.util.Properties;
  * confirmation, never a serial number).
  */
 public final class Zuletzt {
-    public static final String[] SCHLUESSEL = {"tuxling", "installer", "boot", "rootfs", "stock", "kalibrierungen", "firmware", "debs", "sicherung",
+    public static final String[] SCHLUESSEL = {"tuxling", "installer", "boot", "rootfs", "eigen", "stock", "kalibrierungen", "firmware", "debs", "sicherung",
         "slot", "risiko"};
 
     private Zuletzt() { }

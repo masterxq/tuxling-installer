@@ -11,15 +11,16 @@ the phone updates itself through this PC (apt through a proxy of the installer o
 network setup of the PC is not changed). Data of the device (calibration, IMEI, camera EEPROM) stays where it is; the
 phone reads it itself. On the OnePlus 6 tuxling lives on slot a, Android on slot b keeps running.
 
-There is no release yet: the phone side (the tuxling package) has no public download so far.
-
 ## Download and start
 Release archive `tuxling-installer-<version>-linux.tar.gz`: unpack it and run `./tuxling-installer` (graphical
 assistant) or `./tuxling-installer --help` (command line). Needs Java 21 or newer, `fastboot` and udev rules that
 give the user access to fastboot devices (Debian: packages `default-jre`, `fastboot`, `android-udev-rules`).
 
 The installer also needs the phone side of a tuxling release: the tuxling package `tuxling-lisbon-<version>.zip`
-(installer image, boot image and root file system archive with their checksums). On the Moto G60s it needs the stock data as well, either from the Android on the phone or from the
+(installer image, boot image and root file system archive with their checksums). It offers the releases of
+https://github.com/masterxq/tuxling-image, downloads the chosen one once to `~/tuxling-installer/images` and checks
+it against the sha256 of the release; a package file of your own works as well. On the Moto G60s it needs the stock
+data too, either from the Android on the phone or from the
 stock package `XT2133-2_LISBON_RETEU_12_S3RLS32.114-25-13_subsidy-DEFAULT_regulatory-DEFAULT_CFC.xml.zip`, which you
 get yourself; the installer does not download it and only checks the files it uses. Details: [docs/usage.md](docs/usage.md).
 
@@ -36,9 +37,8 @@ The checks in `tests/` need a checkout of the tuxling image repository (`TUXLING
 package (`LISBON_STOCK`) and a calibration archive (`TUXLING_CALIBRATIONS`).
 
 Every commit is built and checked with `./build.sh check` by the workflow [ci](.github/workflows/ci.yml). A release is
-made by the workflow [release](.github/workflows/release.yml), started by hand with the version number: it builds the
-release archive of that commit and puts it into a draft release; the tag `v<version>` appears when the draft is
-published.
+made by the workflow [release](.github/workflows/release.yml) when main gets a commit and the version named in the
+file `version` has no release yet: it builds the release archive of that commit and publishes it as `v<version>`.
 
 - Usage and flow: [docs/usage.md](docs/usage.md)
 - Stock data and components: [docs/components.md](docs/components.md)

@@ -17,6 +17,7 @@ import tuxling.installer.Abbilder;
 import tuxling.installer.Aktualisierung;
 import tuxling.installer.Apps;
 import tuxling.installer.Auftrag;
+import tuxling.installer.Bezug;
 import tuxling.installer.Blockquelle;
 import tuxling.installer.BootImage;
 import tuxling.installer.Erkennung;
@@ -41,6 +42,7 @@ public final class Pruefungen {
         tar();
         boot();
         zuletzt();
+        bezug();
         empfehlung();
         lkAntwort();
         usbNetz(a.length > 0 ? Path.of(a[0]) : null);
@@ -103,6 +105,35 @@ public final class Pruefungen {
     }
 
     /** Last used paths of the GUI: written and read back, only known keys, missing file = nothing. */
+    static void bezug() throws IOException {
+        Path d = Files.createTempDirectory("tuxling-bezug-");
+        String h = "ab".repeat(32);
+        String j = "[{\"tag_name\":\"v20270101.0000\",\"draft\":true,\"assets\":[]},"
+                + "{\"tag_name\":\"v20261216.0645\",\"published_at\":\"2026-12-16T07:44:34Z\",\"assets\":["
+                + "{\"name\":\"SHA256SUMS\",\"size\":90,\"browser_download_url\":\"https://example.org/S\"},"
+                + "{\"name\":\"tuxling-lisbon-20261216.0645.zip\",\"size\":5,\"digest\":\"sha256:" + h + "\","
+                + "\"browser_download_url\":\"https://example.org/a.zip\"}]},"
+                + "{\"tag_name\":\"v20261201.0000\",\"assets\":[{\"name\":\"tuxling-lisbon-20261201.0000.zip\",\"size\":7,"
+                + "\"browser_download_url\":\"https://example.org/b.zip\"}]},"
+                + "{\"tag_name\":\"v20261101.0000\",\"assets\":[{\"name\":\"tuxling-enchilada-20261101.0000.zip\",\"size\":7,"
+                + "\"digest\":\"sha256:" + h + "\",\"browser_download_url\":\"https://example.org/c.zip\"}]}]";
+        List<Bezug.Ausgabe> l = Bezug.parse(j, "lisbon", d);
+        soll(l.size() == 1 && l.get(0).fassung().equals("20261216.0645") && l.get(0).neueste() && l.get(0).sha256().equals(h)
+                && l.get(0).lokal() == null && l.get(0).datum().equals("2026-12-16"),
+                "releases: draft, release without checksum and other model left out: " + l);
+        Path z = Files.createDirectories(Bezug.ordner(d)).resolve("tuxling-lisbon-20261216.0645.zip");
+        Files.write(z, new byte[5]);
+        Files.write(Bezug.ordner(d).resolve("tuxling-lisbon-20261201.0000.zip.part"), new byte[3]);
+        l = Bezug.parse(j, "lisbon", d);
+        soll(z.equals(l.get(0).lokal()) && Bezug.lade(l.get(0), d, Meldung.STILL).equals(z), "releases: a downloaded package is taken as it lies there");
+        soll(Bezug.vorhanden("lisbon", d).equals(List.of(z)) && Bezug.belegt(d) == 8, "releases: downloaded packages and their size");
+        soll(Bezug.istWahl("latest") && Bezug.istWahl("v20261216.0645") && Bezug.istWahl("20261216.0645") && !Bezug.istWahl("t.zip"),
+                "releases: latest and versions are choices, file names are not");
+        soll(Bezug.aufraeumen(d, z) == 3 && Files.exists(z) && Bezug.aufraeumen(d, null) == 5, "releases: clean up keeps the chosen package");
+        Files.delete(Bezug.ordner(d));
+        Files.delete(d);
+    }
+
     static void zuletzt() throws IOException {
         Path d = Files.createTempDirectory("lisbon-zuletzt-");
         Path f = d.resolve("tuxling-installer/last-used.properties");

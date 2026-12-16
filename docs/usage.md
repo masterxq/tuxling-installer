@@ -4,7 +4,12 @@
 - JDK 21, `fastboot` (default `/usr/bin/fastboot`, other path with `--fastboot`), Linux for now.
 - The tuxling package of the version to install, `tuxling-lisbon-<version>.zip` (installer image, boot image with
   header v2 and the root file system archive, each with its sha256 in the manifest; built by the tuxling image
-  build). Experts can give the three files singly instead (`--installer-image`, `--boot`, `--rootfs`).
+  build). The installer offers the releases of https://github.com/masterxq/tuxling-image, newest first, downloads
+  the chosen one once to `<work>/images` and checks it against the sha256 of the release; a broken download is
+  continued. `--tuxling latest` or `--tuxling <version>` does the same on the command line, `--tuxling FILE` takes a
+  file of your own. `images` lists releases and downloaded packages, `images --clean` deletes the downloads (in the
+  interface: "Clean up"); nothing is deleted by itself. On the command line the three parts can be given singly
+  instead (`--installer-image`, `--boot`, `--rootfs`).
 - Stock data: either from the phone itself (Android on the other slot with a supported version) or the stock package
   `XT2133-2_LISBON_RETEU_12_S3RLS32.114-25-13_subsidy-DEFAULT_regulatory-DEFAULT_CFC.xml.zip`, which the user gets
   himself (zip file or unpacked folder). The sha256 of the images and files used are checked, not the one of the
@@ -154,12 +159,14 @@ Every fastboot call carries `-s <serial>`. Without `--phone` the installer takes
 ## Command line
 ```sh
 J="java -jar out/tuxling-installer.jar"
-$J check --tuxling tuxling-lisbon-DK77.zip        # phone, content of the slots, proposal, files
+$J images                                        # releases and the packages in <work>/images
+$J check --tuxling latest                        # phone, content of the slots, proposal, files
 $J check --json --stock STOCK.zip                 # the same as JSON (slots, proposal, files)
-$J install --tuxling tuxling-lisbon-DK77.zip      # proposed slot, stock data from the phone, asks before writing
+$J install --tuxling latest                      # newest release, proposed slot, stock data from the phone, asks
+$J install --tuxling tuxling-lisbon-V.zip        # a package file of your own
 $J install --tuxling T.zip --stock PACKAGE.zip --slot b --android-gib 7 --apps weiler,linauto-ui \
    --name tuxling-1234 --pin-file - --backup ~/backup --yes   # PIN from stdin
-$J install --installer-image I.img --boot boot.img --rootfs mobian.tar.gz --slot a   # expert: single files
+$J install --installer-image I.img --boot boot.img --rootfs mobian.tar.gz --slot a   # single files
 $J install ... --no-upgrade                      # package lists, apps and own packages only
 $J repair --tuxling T.zip
 $J content --json                                # content of both slots (installer image running)
