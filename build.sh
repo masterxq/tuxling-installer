@@ -6,8 +6,10 @@
 #   ./build.sh check    build and run the checks that need nothing but this repository (formats, slot proposal,
 #                       update proxy); the continuous integration runs these on every commit
 #   ./build.sh pruefen  build and run the checks in tests/ (tests/pruefen.sh)
-#   ./build.sh release  build and pack out/tuxling-installer-<version>-linux.tar.gz (jar, start script, README,
-#                       LICENSE) and out/SHA256SUMS; only from a checkout without uncommitted changes
+#   ./build.sh release  build and pack the release files: out/tuxling-installer_<version>_all.deb (Debian package for
+#                       the PC), out/tuxling-installer-<version>-linux.tar.gz (jar, start script, README, LICENSE),
+#                       out/tuxling-installer-<version>.jar and out/SHA256SUMS; only from a checkout without
+#                       uncommitted changes; needs dpkg-deb
 # Version: from the tag v<x.y.z> (git describe), else 0+<commits>.<commit>. File times in the jar and in the archive
 # are the commit time: the same commit gives the same files.
 set -eu
@@ -36,11 +38,25 @@ pruefen)
 	exec tests/pruefen.sh ;;
 release)
 	n=tuxling-installer-$v-linux
-	rm -rf "$B/release" "out/$n.tar.gz"
+	rm -rf "$B/release" "$B/deb" out/*.tar.gz out/*.deb out/tuxling-installer-*.jar out/SHA256SUMS
 	mkdir -p "$B/release/$n"
 	cp out/tuxling-installer.jar README.md LICENSE "$B/release/$n/"
 	install -m 755 tuxling-installer "$B/release/$n/"
+	chmod 755 "$B/release/$n"; chmod 644 "$B/release/$n/tuxling-installer.jar" "$B/release/$n/README.md" "$B/release/$n/LICENSE"
 	tar -C "$B/release" --sort=name --owner=0 --group=0 --numeric-owner --mtime="$t" -cf - "$n" | gzip -9n > "out/$n.tar.gz"
-	(cd out && sha256sum "$n.tar.gz" > SHA256SUMS)
+	cp out/tuxling-installer.jar "out/tuxling-installer-$v.jar"
+	# Debian package for the PC: jar under /usr/share, start script, menu entry
+	D=$B/deb
+	mkdir -p "$D/DEBIAN" "$D/usr/bin" "$D/usr/share/tuxling-installer" "$D/usr/share/applications" "$D/usr/share/doc/tuxling-installer"
+	install -m 644 out/tuxling-installer.jar "$D/usr/share/tuxling-installer/"
+	install -m 755 tuxling-installer "$D/usr/bin/"
+	install -m 644 packaging/tuxling-installer.desktop "$D/usr/share/applications/"
+	install -m 644 README.md "$D/usr/share/doc/tuxling-installer/"
+	install -m 644 packaging/copyright "$D/usr/share/doc/tuxling-installer/"
+	sed -e "s/@VERSION@/$v/" -e "s/@SIZE@/$(du -sk "$D/usr" | cut -f1)/" packaging/control > "$D/DEBIAN/control"
+	find "$D" -type d -exec chmod 755 {} +
+	find "$D" -exec touch -h -d "$t" {} +
+	SOURCE_DATE_EPOCH=$(date -d "$t" +%s) dpkg-deb --root-owner-group -Zxz --build "$D" "out/tuxling-installer_${v}_all.deb" > /dev/null
+	(cd out && sha256sum "tuxling-installer_${v}_all.deb" "$n.tar.gz" "tuxling-installer-$v.jar" > SHA256SUMS)
 	cat out/SHA256SUMS ;;
 esac

@@ -12,9 +12,11 @@ network setup of the PC is not changed). Data of the device (calibration, IMEI, 
 phone reads it itself. On the OnePlus 6 tuxling lives on slot a, Android on slot b keeps running.
 
 ## Download and start
-Release archive `tuxling-installer-<version>-linux.tar.gz`: unpack it and run `./tuxling-installer` (graphical
-assistant) or `./tuxling-installer --help` (command line). Needs Java 21 or newer, `fastboot` and udev rules that
-give the user access to fastboot devices (Debian: packages `default-jre`, `fastboot`, `android-udev-rules`).
+Debian and Ubuntu: `sudo apt install ./tuxling-installer_<version>_all.deb` from the
+[releases](https://github.com/masterxq/tuxling-installer/releases), then start `tuxling-installer` (graphical
+assistant) or `tuxling-installer --help` (command line). Other distributions: unpack
+`tuxling-installer-<version>-linux.tar.gz` (the program, not the source) and run `./tuxling-installer`; it needs
+Java 21 or newer, `fastboot` and udev rules that give the user access to fastboot devices.
 
 The installer also needs the phone side of a tuxling release: the tuxling package `tuxling-lisbon-<version>.zip`
 (installer image, boot image and root file system archive with their checksums). It offers the releases of
@@ -27,7 +29,7 @@ get yourself; the installer does not download it and only checks the files it us
 ## Build
 ```sh
 ./build.sh                    # out/tuxling-installer.jar (JDK 21, no libraries, no downloads)
-./build.sh release            # out/tuxling-installer-<version>-linux.tar.gz and out/SHA256SUMS
+./build.sh release            # release files in out/: Debian package, tar.gz, jar, SHA256SUMS
 ./tuxling-installer --help    # start from the checkout
 ./build.sh check              # checks that need only this repository (formats, slot proposal, update proxy)
 tests/pruefen.sh              # checks on the PC (formats, proxy, runs against a simulated bootloader)

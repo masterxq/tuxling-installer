@@ -1,0 +1,15 @@
+Package: tuxling-installer
+Version: @VERSION@
+Architecture: all
+Maintainer: masterxq <masterxq@users.noreply.github.com>
+Installed-Size: @SIZE@
+Depends: default-jre (>= 2:1.21) | java21-runtime, fastboot | android-tools-fastboot
+Recommends: android-sdk-platform-tools-common
+Section: utils
+Priority: optional
+Homepage: https://github.com/masterxq/tuxling-installer
+Description: installs tuxling (Linux) on a phone from the PC
+ Graphical assistant and command line that install tuxling on the Moto G60s
+ (lisbon) and the OnePlus 6 (enchilada) over USB: it checks the phone, writes
+ firmware, stock data, root file system and boot image and brings the phone
+ up to date after its first start.

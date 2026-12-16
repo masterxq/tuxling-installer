@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=tuxling-installer
+Comment=Install tuxling (Linux) on a phone
+Exec=tuxling-installer
+Icon=phone
+Terminal=false
+Categories=System;Utility;

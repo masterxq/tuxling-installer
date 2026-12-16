@@ -1,6 +1,6 @@
 # Makes the release named in the file version when main gets a commit and that release does not exist yet: a new
 # version is released by changing the file. Runs the checks of the workflow ci, builds
-# tuxling-installer-<version>-linux.tar.gz with SHA256SUMS and publishes both as release v<version> (which creates the
+# the release files (Debian package, tar.gz, jar, SHA256SUMS) and publishes them as release v<version> (which creates the
 # tag on that commit). Pull requests build and check with the workflow ci and release nothing.
 name: release
 
@@ -58,13 +58,25 @@ jobs:
         run: |
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
-      - name: Release archive
+      - name: Release files
         run: |
           # the tag exists only in this checkout, it gives the build its version
           git tag "v$VERSION"
           ./build.sh release
+          test -f "out/tuxling-installer_${VERSION}_all.deb"
           test -f "out/tuxling-installer-$VERSION-linux.tar.gz"
+          test -f "out/tuxling-installer-$VERSION.jar"
       - name: Release
         run: |
+          # notes: what the files are, then the commits since the release before
+          prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "v$VERSION^" 2>/dev/null || true)
+          {
+            sed -e "s/@VERSION@/$VERSION/g" -e "s|](README.md)|](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/README.md)|" \
+              -e "s|](docs/usage.md)|](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/docs/usage.md)|" packaging/release-notes.md
+            echo
+            echo "## Changes"
+            git log --format='- %s' ${prev:+"$prev.."}"v$VERSION"
+          } > "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "tuxling-installer $VERSION" \
-            --generate-notes "out/tuxling-installer-$VERSION-linux.tar.gz" out/SHA256SUMS
+            --notes-file "$RUNNER_TEMP/notes.md" "out/tuxling-installer_${VERSION}_all.deb" \
+            "out/tuxling-installer-$VERSION-linux.tar.gz" "out/tuxling-installer-$VERSION.jar" out/SHA256SUMS
