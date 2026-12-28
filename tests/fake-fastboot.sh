@@ -1,15 +1,17 @@
 #!/bin/sh
-# Fake fastboot for tests. The phone is in one of two states (file $FAKE_FB_ZUSTAND):
+# Fake fastboot for tests. The phone is in one of three states (file $FAKE_FB_ZUSTAND):
 #   lk     bootloader: getvar from $FAKE_FB_VARS (lines "name: value" or "name:value"), flash/erase/set-active/reboot only logged
 #          ("FLASH <partition> <sha256> <bytes>", "ERASE <partition>", "AKTIV <slot>"), reboot -> image;
 #          boot <image> ("BOOT <sha256>") -> image, after $FAKE_FB_BOOT_HOOK (if set) ran;
 #          oem partition sha256 <p> <offset> <bytes> over the file $FAKE_FB_PARTS/<p> (if set) like the Motorola lk
+#   off    not connected: "devices" lists nothing
 #   image  installer image: every command goes to the real fastboot program at tcp:127.0.0.1:$FAKE_FB_PORT (the
 #          fastboot service of the installer image running on the PC); reboot-bootloader -> lk;
 #          one get_staged fails like a broken USB transfer per line of the file $FAKE_FB_BREAK (if set)
 # Every call is logged to $FAKE_FB_LOG; device commands without -s <serial> are refused.
 echo "$*" >> "$FAKE_FB_LOG"
 if [ "$1" = devices ]; then
+	[ "$(cat "$FAKE_FB_ZUSTAND")" != off ] || exit 0
 	printf '%s\t Motorola Fastboot Interface\n' "$FAKE_FB_SERIAL"
 	exit 0
 fi

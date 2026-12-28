@@ -307,6 +307,7 @@ public final class Gui {
         f.setSize(1040, 720);
         f.setLocationRelativeTo(null);
         zeige();
+        new javax.swing.Timer(1000, e -> sucheLeise()).start();
         f.setVisible(true);
         if (!"verstanden".equals(zuletzt.get("risiko"))) SwingUtilities.invokeLater(this::risiko);
     }
@@ -359,6 +360,7 @@ public final class Gui {
         while (n > 0 && n < TITEL.length - 1 && !aktiv(n)) n += r;
         if (n < 0 || n >= TITEL.length) return;
         s = n;
+        gesucht = false;
         zeige();
     }
 
@@ -655,8 +657,21 @@ public final class Gui {
     }
 
     private void telefonListe(JPanel p) {
+        if (telefone.isEmpty() && !gesucht) {
+            p.add(unter("Searching for phones \u2026"));
+            SwingUtilities.invokeLater(this::sucheLeise);
+            return;
+        }
+        if (telefone.isEmpty()) {
+            p.add(hinweis("fehler", "<b>No phone in fastboot mode found.</b> A phone that runs Android or tuxling is not found.<ol>"
+                    + "<li>Connect the phone by USB.</li><li>Switch it off.</li><li>Hold <b>" + (op6() ? "Volume up + Power" : "Volume down + Power")
+                    + "</b> until the bootloader" + (op6() ? " (\u201cFastboot Mode\u201d)" : "") + " appears.</li></ol>"
+                    + "The installer keeps searching and goes on by itself as soon as the phone is there."
+                    + (suchFehler == null ? "" : "<br><br><b>" + esc(suchFehler) + "</b>")));
+            statusZeile(p);
+            return;
+        }
         JPanel k = karte("Phones found");
-        if (telefone.isEmpty()) k.add(grau("No phone in fastboot mode found."));
         ButtonGroup g = new ButtonGroup();
         for (String t : telefone) {
             JRadioButton r = new JRadioButton(t + (geraet != null && geraet.serial().equals(t)
@@ -670,13 +685,11 @@ public final class Gui {
         suchen.addActionListener(e -> suche());
         k.add(suchen);
         p.add(k);
-        if (telefone.isEmpty() && !laeuft) SwingUtilities.invokeLater(this::suche);
         statusZeile(p);
     }
 
     private void verbindenSeite(JPanel p) {
         p.add(ueberschrift("Connect the phone"));
-        p.add(unter("Switch the phone off, then hold Volume down + Power until the bootloader appears. Connect it by USB."));
         telefonListe(p);
         if (geraet == null) return;
         if (imImage) {
@@ -753,8 +766,6 @@ public final class Gui {
 
     private void verbindenOp6(JPanel p) {
         p.add(ueberschrift("Connect the phone"));
-        p.add(unter("Switch the phone off, then hold Volume up + Power until the bootloader (\u201cFastboot Mode\u201d) appears."
-                + " Connect it by USB."));
         telefonListe(p);
         if (geraet == null) return;
         if (imImage) {
@@ -802,6 +813,7 @@ public final class Gui {
                     + " back into the bootloader and search again.");
             geraet = null;
             telefone = new ArrayList<>();
+            gesucht = false;
             zeige();
         });
     }
@@ -1367,11 +1379,47 @@ public final class Gui {
     }
 
     private void suche() {
-        hintergrund("Search for phones", () -> Fastboot.geraete(a.fastboot), l -> {
-            telefone = l;
-            if (l.size() == 1 && geraet == null) lies(l.get(0));
-            else zeige();
-        });
+        hintergrund("Search for phones", () -> Fastboot.geraete(a.fastboot), this::gefunden);
+    }
+
+    private void gefunden(List<String> l) {
+        suchFehler = null;
+        telefone = l;
+        if (l.size() == 1 && geraet == null) lies(l.get(0));
+        else zeige();
+    }
+
+    private boolean suchtLeise;
+    private boolean gesucht;               // the first search on this page is over: "no phone found" is a result
+    private String suchFehler;             // why the search in the background fails (fastboot missing), null = it works
+
+    /** Called by a timer: while the connection page shows no phone, look for one; the page is drawn again only when something changed. */
+    private void sucheLeise() {
+        if (s != 2 || !telefone.isEmpty() || laeuft || suchtLeise) return;
+        suchtLeise = true;
+        Thread t = new Thread(() -> {
+            List<String> l = List.of();
+            String fehler = null;
+            try {
+                l = Fastboot.geraete(a.fastboot);
+            } catch (IOException | RuntimeException e) {
+                fehler = "Search for phones: " + e.getMessage();
+            }
+            List<String> g = l;
+            String x = fehler;
+            SwingUtilities.invokeLater(() -> {
+                suchtLeise = false;
+                if (s != 2 || !telefone.isEmpty() || laeuft) return;
+                if (!g.isEmpty()) gefunden(g);
+                else if (!gesucht || !java.util.Objects.equals(x, suchFehler)) {
+                    gesucht = true;
+                    suchFehler = x;
+                    zeige();
+                }
+            });
+        }, "Search for phones");
+        t.setDaemon(true);
+        t.start();
     }
 
     /** OnePlus 6: only the state of the bootloader or the content from the installer image. */

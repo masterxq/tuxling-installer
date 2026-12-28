@@ -569,6 +569,13 @@ if TEIL == "gui":
         check("gui: release list empty: the package on this computer is chosen", rc == 0, out)
         srv.shutdown()
         shutil.rmtree(os.path.join(W, "gui-home/.config"))
+        rc, out, fb = gui("gui-ohne-telefon", t, lk_vars(aktiv="a"), [
+            "click:I understand", "click:OnePlus 6", "click:Next", "see:tuxling 20260101.0000", "state:off", "click:Next",
+            "see:No phone in fastboot mode found", "see:Volume up + Power", "calm:No phone in fastboot mode found", "click:Back", "see:tuxling 20260101.0000",
+            "click:Next", "see:No phone in fastboot mode found", "calm:No phone in fastboot mode found",
+            shot("ohne-telefon"), "state:lk", "see:It reads both slots", "calm:It reads both slots"])
+        check("gui: no phone: the page stays calm and finds it once it is connected", rc == 0 and lk_schreib(fb) == [], out)
+        shutil.rmtree(os.path.join(W, "gui-home/.config"))
         rc, out, fb = gui("gui-gesperrt", t, lk_vars(aktiv="a").replace("unlocked:yes", "unlocked:no"), [
             "click:I understand", "see:Which phone", shot("modell"), "click:OnePlus 6", "click:Next", "see:tuxling 20260101.0000",
             shot("modus"), "click:Next", "see:bootloader locked", shot("gesperrt"), "click:Unlock", "see:OEM unlocking", "click:Cancel"])
@@ -607,8 +614,11 @@ if TEIL == "gui":
         lv = ("product: lisbon\nsku: XT2133-2\nsecurestate: flashing_unlocked\nslot-count: 2\ncurrent-slot: _b\n"
               "slot-bootable:_a: yes\nslot-bootable:_b: yes\nslot-successful:_b: yes\n")
         rc, out, fb = gui("gui-lisbon", t, lv, [
-            "click:Motorola", "click:Next", "see:tuxling-lisbon-", "see:tuxling 20260101.0000", "click:Next", "see:Volume down + Power",
+            "click:Motorola", "click:Next", "see:tuxling-lisbon-", "see:tuxling 20260101.0000", "click:Next", "see:Phones found",
             "see:Target slot for tuxling", "see:Stock data", "absent:It reads both slots", shot("lisbon")])
+        rc2, out2, fb2 = gui("gui-lisbon-ohne", t, lv, ["click:Next", "see:tuxling-lisbon-", "state:off", "click:Next",
+            "see:No phone in fastboot mode found", "see:Volume down + Power", "calm:No phone in fastboot mode found", shot("lisbon-ohne"), "state:lk", "see:Target slot for tuxling"])
+        check("gui: Moto G60s: no phone: calm, says how to get there", rc2 == 0 and lk_schreib(fb2) == [], out2)
         check("gui: Moto G60s: own package, connection page with target slot and stock data", rc == 0 and lk_schreib(fb) == [], out)
         t.stop()
     else:

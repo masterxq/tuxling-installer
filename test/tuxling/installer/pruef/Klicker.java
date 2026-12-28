@@ -23,6 +23,8 @@ import javax.swing.text.JTextComponent;
  *   see:TEXT       wait for a visible text
  *   absent:TEXT    the text must not be visible now
  *   spin:N         set the first number field
+ *   state:TEXT     state of the fake bootloader (file $FAKE_FB_ZUSTAND: off, lk, image)
+ *   calm:TEXT      the text stays in the same component for 4 s: the page is not drawn again and again
  *   shot:FILE      picture of the front window
  * Needs a display (Xvfb). Exit code 1 with the visible texts when a step does not succeed within 60 s.
  */
@@ -93,6 +95,12 @@ public final class Klicker {
         return true;
     }
 
+    private static Component finde(String text) throws Exception {
+        AtomicReference<Component> z = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> { Window w = vorn(); if (w != null) z.set(suche(w, "see", text)); });
+        return z.get();
+    }
+
     public static void main(String[] args) throws Exception {
         Class<?> k = Class.forName("tuxling.installer.Gui");
         SwingUtilities.invokeAndWait(() -> {
@@ -112,6 +120,21 @@ public final class Klicker {
         });
         for (int i = 1; i < args.length; i++) {
             String art = args[i].substring(0, args[i].indexOf(':')), wert = args[i].substring(art.length() + 1);
+            if (art.equals("state")) {
+                java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("FAKE_FB_ZUSTAND")), wert + "\n");
+                continue;
+            }
+            if (art.equals("calm")) {
+                Component alt = finde(wert);
+                for (int n = 0; n < 40; n++) {
+                    Thread.sleep(100);
+                    if (alt == null || finde(wert) != alt) {
+                        System.out.println("STEP FAILED: " + args[i] + (alt == null ? ": not there" : ": drawn again"));
+                        System.exit(1);
+                    }
+                }
+                continue;
+            }
             long ende = System.currentTimeMillis() + 60_000;
             while (!tu(art, wert)) {
                 if (System.currentTimeMillis() > ende || art.equals("absent")) {
