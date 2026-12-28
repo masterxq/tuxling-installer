@@ -191,7 +191,7 @@ public final class Gui {
     private List<Dateien.Befund> dateiBefunde() {
         a.tuxling = tuxPfad;
         List<Dateien.Befund> l = new ArrayList<>();
-        l.add(befund("tuxling", a.tuxling, () -> Dateien.tuxling(a.tuxling)));
+        l.add(befund("tuxling", a.tuxling, () -> Dateien.tuxling(a.tuxling, a.modell)));
         return l;
     }
 

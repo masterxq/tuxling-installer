@@ -125,21 +125,7 @@ final class Enchilada {
     static void pruefeDateien(Auftrag a) throws IOException {
         if (a.slot != null && !a.slot.equals(SLOT))
             throw new Ablauf.Abbruch(Ablauf.AUFRUF, "OnePlus 6: tuxling is always on slot a, slot b is never written");
-        if (a.boot == null) throw new Ablauf.Abbruch(Ablauf.AUFRUF, "--boot missing (boot image of tuxling for enchilada)");
-        BootImage b = new BootImage(Files.readAllBytes(a.boot));
-        List<String> cmd = List.of(b.cmdline().split(" "));
-        if (b.version != 0) throw new Ablauf.Abbruch(Ablauf.AUFRUF, a.boot + ": boot image header v" + b.version + ", expected v0");
-        if (cmd.contains(INSTALLER)) throw new Ablauf.Abbruch(Ablauf.AUFRUF, a.boot + " is the installer image");
-        if (!cmd.contains("mobile.model=enchilada"))
-            throw new Ablauf.Abbruch(Ablauf.AUFRUF, a.boot + ": not a boot image for enchilada (mobile.model=enchilada missing)");
-        if (a.installerImage != null) {
-            BootImage i = new BootImage(Files.readAllBytes(a.installerImage));
-            if (!List.of(i.cmdline().split(" ")).contains(INSTALLER))
-                throw new Ablauf.Abbruch(Ablauf.AUFRUF, a.installerImage + " is not an installer image for enchilada (" + INSTALLER + " missing)");
-        }
-        if (a.neu() && a.rootfs == null) throw new Ablauf.Abbruch(Ablauf.AUFRUF, "--rootfs missing (root file system archive)");
-        if (a.neu() && !Files.isRegularFile(a.rootfs)) throw new Ablauf.Abbruch(Ablauf.AUFRUF, a.rootfs + " missing");
-        if (a.debs != null && !Files.isDirectory(a.debs)) throw new Ablauf.Abbruch(Ablauf.AUFRUF, a.debs + " is not a folder");
+        Ablauf.pruefeAbbilder(a);
         if (a.androidGib != null && (a.androidGib < 1 || a.androidGib > 100)) throw new Ablauf.Abbruch(Ablauf.AUFRUF, "--android-gib 1 to 100");
         if (!a.neu() && (a.sauber || a.androidGib != null || a.ohneAndroid))
             throw new Ablauf.Abbruch(Ablauf.AUFRUF, "repair changes neither partitions nor the root file system (--clean, --android-gib: install)");
@@ -171,7 +157,7 @@ final class Enchilada {
     static List<String> plan(Auftrag a) {
         List<String> p = new ArrayList<>();
         p.add((a.neu() ? "Installation" : "Repair") + " on slot a (Android on slot b stays, slot b is not written)");
-        p.add("Start the installer image from memory (fastboot boot), at the end boot_a <- " + a.boot.getFileName());
+        p.add("Start the installer image from memory (fastboot boot), at the end boot_a <- " + (a.tuxling != null ? "the boot image of " + a.tuxling.getFileName() : a.boot.getFileName()));
         p.add("dtbo_a is emptied when it holds Android overlays");
         p.add(a.firmwareKopieren ? "Firmware: copy the partitions that differ between a and b from b to a"
                 : "Firmware: not written (check of a against b reported only)");
@@ -179,7 +165,7 @@ final class Enchilada {
             if (a.ohneAndroid) p.add("Partitions: userdata 1 GiB (Android no longer usable), the rest for tuxling");
             else if (a.androidGib != null) p.add("Partitions: userdata (Android) " + a.androidGib + " GiB, the rest for tuxling");
             else p.add("Partitions: unchanged (the partition linux must exist)");
-            p.add("Root file system: " + a.rootfs.getFileName() + (a.sauber ? ", new file system (everything in linux erased)"
+            p.add("Root file system: " + (a.tuxling != null ? "from " + a.tuxling.getFileName() : a.rootfs.getFileName()) + (a.sauber ? ", new file system (everything in linux erased)"
                     : ", user data stays (/home, /root, SSH host keys, networks, Bluetooth, vigil)"));
             if (!a.ohneSicherung) p.add("before: backup of the old root file system as tar.gz to " + sicherungsOrdner(a));
             p.addAll(Ablauf.planUpdate(a));
@@ -233,21 +219,24 @@ final class Enchilada {
         }
         if (!a.ja && (r == null || !r.bestaetigen(plan(a), warnungen(a, g))))
             throw new Ablauf.Abbruch(Ablauf.NICHT_BESTAETIGT, "not confirmed, nothing written");
+        Dateien.Teile teile = Dateien.teile(a, log);
+        // the checksum of the archive before the first write: a damaged download must not stop a run half way
+        if (a.neu() && teile.paket() != null) teile.paket().pruefe(TuxlingPaket.ROOTFS, log);
         int nr = 0;
         st.schritt(nr, "running");
-        if (!g.userspace()) starteInstallerImage(fb, g, a, log);
+        if (!g.userspace()) starteInstallerImage(fb, g, teile.installer(), a, log);
         else log.info("the installer image runs already on slot a");
         st.schritt(nr++, "ok");
-        installiereImImage(a, new Telefon(fb, a.arbeit.resolve("uebertragung"), log), log, r, st, nr);
+        installiereImImage(a, teile, new Telefon(fb, a.arbeit.resolve("uebertragung"), log), log, r, st, nr);
     }
 
     /** In the bootloader: slot a active (only if it is not), installer image from RAM, wait for it. */
-    static void starteInstallerImage(Fastboot fb, Geraet g, Auftrag a, Meldung log) throws IOException {
-        if (a.installerImage == null) throw new Ablauf.Abbruch(Ablauf.AUFRUF, "--installer-image missing (the phone is in the bootloader)");
+    static void starteInstallerImage(Fastboot fb, Geraet g, Path image, Auftrag a, Meldung log) throws IOException {
+        if (image == null) throw new Ablauf.Abbruch(Ablauf.AUFRUF, "--installer-image missing (the phone is in the bootloader)");
         if (!SLOT.equals(g.aktiverSlot()) || slotUnstartbar(g, SLOT)) {
             // the model shows only in the installer image: check it before set-active, the first write in abl
             log.info("check the model: start the installer image on the active slot " + g.aktiverSlot() + " (read only)");
-            bootUndWarte(fb, a, log);
+            bootUndWarte(fb, image, a, log);
             pruefeModell(new Telefon(fb, a.arbeit.resolve("uebertragung"), log).inhalt());
             fb.rebootBootloader();
             Ablauf.pause(5);
@@ -255,15 +244,15 @@ final class Enchilada {
             log.info("activate slot a (active before: " + g.aktiverSlot() + ", slot a " + slotText(g, SLOT) + ")");
             fb.setActive(SLOT);
         }
-        bootUndWarte(fb, a, log);
+        bootUndWarte(fb, image, a, log);
         String s = fb.getvar("current-slot").orElse("?");
         if (!s.equals(SLOT)) throw new Ablauf.Abbruch(Ablauf.TELEFON, "the installer image runs on slot " + s + " instead of a");
         log.info("the installer image runs (slot a)");
     }
 
-    static void bootUndWarte(Fastboot fb, Auftrag a, Meldung log) throws IOException {
-        log.info("start the installer image (fastboot boot " + a.installerImage.getFileName() + ", boot_a stays unchanged)");
-        fb.pruefe(300, true, "boot", a.installerImage.toString());
+    static void bootUndWarte(Fastboot fb, Path image, Auftrag a, Meldung log) throws IOException {
+        log.info("start the installer image (fastboot boot " + image.getFileName() + ", boot_a stays unchanged)");
+        fb.pruefe(300, true, "boot", image.toString());
         Ablauf.pause(5);
         log.info("waiting for the installer image (at most " + a.warteSekunden + " s)");
         fb.warte(true, a.warteSekunden);
@@ -282,7 +271,7 @@ final class Enchilada {
     }
 
     /** Everything after the start of the installer image. */
-    static void installiereImImage(Auftrag a, Telefon t, Meldung log, Ablauf.Rueckfrage r, Ablauf.Schritte st, int nr) throws IOException {
+    static void installiereImImage(Auftrag a, Dateien.Teile teile, Telefon t, Meldung log, Ablauf.Rueckfrage r, Ablauf.Schritte st, int nr) throws IOException {
         Path tmp = Files.createTempDirectory(Files.createDirectories(a.arbeit), "lauf-");
         try {
             // ---- checks before the first write
@@ -377,7 +366,7 @@ final class Enchilada {
                     loescheUserdata(t.fb, log);
                     loeschen = false;
                     Geraet g = geraet(t.fb, a.arbeit, log);
-                    starteInstallerImage(t.fb, g, a, log);
+                    starteInstallerImage(t.fb, g, teile.installer(), a, log);
                     inhalt = t.inhalt();
                     if (!passt(Long.parseLong(inhalt.getOrDefault("gpt.userdata_bytes", "-1")), userdata) || !"linux".equals(inhalt.get("gpt.layout")))
                         throw new Ablauf.Abbruch(Ablauf.TELEFON, "partition table after the restart: " + inhalt.get("gpt.layout") + ", userdata "
@@ -391,8 +380,8 @@ final class Enchilada {
                 st.schritt(nr++, "ok");
                 // ---- root file system, packages, settings
                 st.schritt(nr, "running");
-                String sha = Telefon.sha256(a.rootfs, log, "Checksum root file system");
-                for (String z : t.strom("rootfs", a.rootfs, sha, "Root file system")) log.info("  " + z);
+                String sha = teile.rootfsSha256() != null ? teile.rootfsSha256() : teile.rootfs().sha256(log, "Checksum root file system");
+                for (String z : t.strom("rootfs", teile.rootfs(), sha, "Root file system")) log.info("  " + z);
                 st.schritt(nr++, "ok");
                 if (einstellungen != null) {
                     st.schritt(nr, "running");
@@ -409,8 +398,8 @@ final class Enchilada {
             for (String z : t.fb.oem(120, "dtbo-leeren")) log.info("  " + z);
             st.schritt(nr++, "ok");
             st.schritt(nr, "running");
-            log.info("boot_a <- " + a.boot.getFileName());
-            t.flash("boot_" + SLOT, a.boot);
+            log.info("boot_a <- " + teile.boot().getFileName());
+            t.flash("boot_" + SLOT, teile.boot());
             st.schritt(nr++, "ok");
             st.schritt(nr, "running");
             try {

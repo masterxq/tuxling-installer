@@ -8,7 +8,7 @@
 # start, file system, rootfs, packages, settings, dtbo_a emptied, boot_a, slot b and firmware untouched); stock table
 # without --android-gib (stopped in the bootloader); reinstallation keeping user data with backup of the old root file
 # system; repair; refused: slot b, wrong product, boot image v2, installer image as --boot, new userdata size without
-# --sauber; --firmware-kopieren (refused while slot a is bootable, needed when abl reports it unbootable, copies only
+# --sauber; tuxling package (installation, wrong model, swapped or damaged parts); --firmware-kopieren (refused while slot a is bootable, needed when abl reports it unbootable, copies only
 # the partitions that differ); pruefen.
 # Input (environment): TUXLING (checkout of the tuxling repo with rootfs/devices/enchilada/installer).
 set -eu
@@ -45,7 +45,7 @@ exec openssl passwd -6 "$3"
 STUBEOF
 chmod 755 "$W"/bin/*
 python3 -I - "$W" "$JAR" "$P/tests/fake-fastboot.sh" "$TUXLING/build/tools/mkbootimg_v0.py" <<'PYEOF'
-import atexit, hashlib, io, os, shutil, socket, struct, subprocess, sys, tarfile, time, uuid, zlib
+import atexit, hashlib, io, json, os, shutil, socket, struct, subprocess, sys, tarfile, time, uuid, zipfile, zlib
 W, JAR, FAKE, MKBOOT = sys.argv[1:5]
 ok = True
 M = 1 << 20
@@ -254,7 +254,7 @@ m = t.mp
 check("new: root file system installed", open(os.path.join(m, "etc/lisbon-rootfs")).read() == "stand=NEU\n"
       and os.path.getsize(os.path.join(m, "neu.bin")) == 9 * M and not os.path.exists(os.path.join(m, "tuxling-neu")))
 check("new: update order and settings", "apps=weiler\n" in open(os.path.join(m, "var/lib/tuxling/installer/update.conf")).read()
-      and "host=" not in open(os.path.join(m, "var/lib/tuxling/installer/update.conf")).read()
+      and "host=172.16." in open(os.path.join(m, "var/lib/tuxling/installer/update.conf")).read()
       and open(os.path.join(m, "etc/hostname")).read() == "op6-test\n"
       and "AAAAITEST" in open(os.path.join(m, "root/.ssh/authorized_keys")).read())
 check("new: no backup (no old root file system)", not os.path.exists(os.path.join(W, "neu.arbeit/backups")))
@@ -292,6 +292,35 @@ check("again: rootfs-<sha256>.tar.gz in the backup folder, run with SHA256SUMS a
 check("again: /home stays, old system gone", open(os.path.join(m, "home/mobian/datei")).read() == "nutzer\n"
       and not os.path.exists(os.path.join(m, "alt.txt")))
 check("again: dtbo_a empty already", "empty already" in out, out)
+
+# ---- installation from a tuxling package (one zip with the three parts and their checksums)
+def paket(path, device="enchilada", boot_=boot, inst_=inst, kaputt=False):
+    parts = {"installer_image": inst_, "boot_image": boot_, "rootfs": rootfs}
+    m_ = {"format": 1, "device": device, "version": "20260101.0000", "parts": {
+        r: {"file": os.path.basename(f), "bytes": os.path.getsize(f), "sha256": sha(f)} for r, f in parts.items()}}
+    if kaputt:
+        m_["parts"]["rootfs"]["sha256"] = "0" * 64
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
+        z.writestr("tuxling-package.json", json.dumps(m_))
+        for f in parts.values():
+            z.write(f, os.path.basename(f))
+    return path
+os.remove(os.path.join(m, "neu.bin"))
+rc, out, fb = lauf("paket", t, "lk", lk_vars(aktiv="a", linux=True), [
+    "install", "--tuxling", paket(os.path.join(W, "tuxling-enchilada-20260101.0000.zip")), "--no-backup", "--yes"])
+check("package: rc 0, installer image of the package, boot_a and root file system written",
+      rc == 0 and lk_schreib(fb) == [B_INST] and sha(t.devs["boot_a"], os.path.getsize(boot)) == sha(boot)
+      and os.path.getsize(os.path.join(m, "neu.bin")) == 9 * M
+      and open(os.path.join(m, "home/mobian/datei")).read() == "nutzer\n", out)
+for name, p_, args, code in (
+        ("paket-lisbon", paket(os.path.join(W, "p-lisbon.zip"), device="lisbon"), [], 2),
+        ("paket-vertauscht", paket(os.path.join(W, "p-tausch.zip"), boot_=inst, inst_=boot), [], 2),
+        ("paket-kaputt", paket(os.path.join(W, "p-kaputt.zip"), kaputt=True), [], 4),
+        ("paket-und-datei", os.path.join(W, "tuxling-enchilada-20260101.0000.zip"), ["--boot", boot], 2)):
+    rc, out, fb = lauf(name, t, "lk", lk_vars(aktiv="a", linux=True), ["install", "--tuxling", p_, "--no-backup", "--yes"] + args)
+    check("refused %-18s rc %d, nothing started" % (name, code), rc == code and lk_schreib(fb) == [], out)
+rc, out, fb = lauf("paket-check", t, "lk", lk_vars(), ["check", "--tuxling", os.path.join(W, "tuxling-enchilada-20260101.0000.zip")])
+check("check names the package, no stock package asked for", rc == 0 and "tuxling 20260101.0000" in out and "stock" not in out, out)
 
 # ---- changing the size of userdata moves linux: only with --sauber
 rc, out, fb = lauf("groesse", t, "lk", lk_vars(aktiv="a", linux=True), [

@@ -70,7 +70,7 @@ public final class Auftrag {
         b.add("--model"); b.add(modell);
         if (telefon != null) { b.add("--phone"); b.add(telefon); }
         if (slot != null) { b.add("--slot"); b.add(slot); }
-        b.add("--stock"); b.add(stock);
+        if (!Enchilada.ist(this)) { b.add("--stock"); b.add(stock); }
         if (ohneKalibrierungen) b.add("--no-calibrations");
         else if (kalibrierungen != null) { b.add("--calibrations"); b.add(kalibrierungen.toString()); }
         if (firmware != null) { b.add("--firmware"); b.add(firmware.toString()); }

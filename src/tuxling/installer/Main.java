@@ -64,7 +64,7 @@ public final class Main {
 
             tuxling:
               --tuxling latest|VERSION|FILE
-                                      tuxling package tuxling-lisbon-<version>.zip (installer image, boot image and
+                                      tuxling package tuxling-<model>-<version>.zip (installer image, boot image and
                                       root file system with their checksums): the newest release, the release
                                       VERSION, or a file. A release is downloaded once to <work>/images and checked
                                       against the sha256 of the release (command images)
@@ -108,8 +108,7 @@ public final class Main {
 
             OnePlus 6 (--model enchilada): tuxling always on slot a, slot b (Android) is never written. The
             installer image starts from memory (fastboot boot), firmware is not written, dtbo_a is emptied. Without
-            stock data and calibrations; --boot is the boot image of the tuxling image build for enchilada,
-            --rootfs its root file system archive.
+            stock data and calibrations.
               --android-gib N         required with the stock table (userdata up to the end): userdata N GiB, the
                                       rest linux
               --clean                 create the file system in linux anew (default: keep user data)
@@ -280,13 +279,13 @@ public final class Main {
                     throw new Ablauf.Abbruch(Ablauf.AUFRUF, "the phone is in the bootloader: start the installer image first (install, repair or backup)");
                 Erkennung.Ergebnis e = null;
                 List<Dateien.Befund> dateien = new ArrayList<>();
-                if (!Enchilada.ist(a) && befehl.equals("check")) {
-                    if (g.userspace() || Ablauf.pruefeBootloader(g, a.modell).isEmpty()) e = Ablauf.erkenne(fb, g, a, still);
-                    if (a.tuxling != null) dateien.add(Dateien.tuxling(a.tuxling));
-                    if (a.installerImage != null) dateien.add(Dateien.installer(a.installerImage));
-                    if (a.boot != null) dateien.add(Dateien.boot(a.boot));
+                if (befehl.equals("check")) {
+                    if (!Enchilada.ist(a) && (g.userspace() || Ablauf.pruefeBootloader(g, a.modell).isEmpty())) e = Ablauf.erkenne(fb, g, a, still);
+                    if (a.tuxling != null) dateien.add(Dateien.tuxling(a.tuxling, a.modell));
+                    if (a.installerImage != null) dateien.add(Dateien.installer(a.installerImage, a.modell));
+                    if (a.boot != null) dateien.add(Dateien.boot(a.boot, a.modell));
                     if (a.rootfs != null) dateien.add(Dateien.rootfs(a.rootfs));
-                    Dateien.Befund st = Dateien.stock(a.stock, a.arbeit);
+                    Dateien.Befund st = Enchilada.ist(a) ? null : Dateien.stock(a.stock, a.arbeit);
                     if (st != null) dateien.add(st);
                 }
                 boolean dateiFehler = dateien.stream().anyMatch(Dateien.Befund::fehler);
@@ -364,7 +363,7 @@ public final class Main {
                         if (!ab.isEmpty()) throw new Ablauf.Abbruch(Ablauf.PRUEFUNG, "check failed: " + String.join("; ", ab));
                         if (!a.ja && !frage(List.of("Start the installer image from memory (slot a becomes active, nothing else is written)"), List.of()))
                             throw new Ablauf.Abbruch(Ablauf.NICHT_BESTAETIGT, "not confirmed");
-                        Enchilada.starteInstallerImage(fb, g, a, m);
+                        Enchilada.starteInstallerImage(fb, g, Dateien.teile(a, m).installer(), a, m);
                     }
                     Enchilada.sichereRootfs(a, new Telefon(fb, a.arbeit.resolve("uebertragung"), m), m);
                     m.info("The installer image keeps running (back: fastboot -s " + fb.serial + " reboot-bootloader)");

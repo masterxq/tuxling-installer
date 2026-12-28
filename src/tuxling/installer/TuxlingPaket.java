@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A tuxling package: one zip file per version (tuxling-lisbon-<version>.zip) with the manifest
+ * A tuxling package: one zip file per version (tuxling-<model>-<version>.zip) with the manifest
  * tuxling-package.json and the three parts installer image, boot image and root file system archive, each stored
  * without compression (docs/interface.md, section 6). The parts are used in place (ranges of the zip file), the
  * checksums of the manifest are checked before anything is written.
