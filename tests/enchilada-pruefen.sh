@@ -57,7 +57,7 @@ exec openssl passwd -6 "$3"
 STUBEOF
 chmod 755 "$W"/bin/*
 python3 -I - "$W" "$JAR" "$P/tests/fake-fastboot.sh" "$TUXLING/build/tools/mkbootimg_v0.py" "$1" <<'PYEOF'
-import atexit, hashlib, io, json, os, shutil, socket, struct, subprocess, sys, tarfile, time, uuid, zipfile, zlib
+import atexit, hashlib, http.server, threading, io, json, os, shutil, socket, struct, subprocess, sys, tarfile, time, uuid, zipfile, zlib
 W, JAR, FAKE, MKBOOT, TEIL = sys.argv[1:6]
 ok = True
 M = 1 << 20
@@ -499,7 +499,7 @@ if TEIL == "slots":
 
 if TEIL == "gui":
     # ---- graphical assistant (needs Xvfb): installation on the stock table and again with kept data
-    def gui(name, tel, vars_, steps):
+    def gui(name, tel, vars_, steps, releases="http://127.0.0.1:1/"):
         log = os.path.join(W, name + ".fb"); open(log, "w").close()
         zf = os.path.join(W, name + ".zustand"); open(zf, "w").write("lk\n")
         vf = os.path.join(W, name + ".vars"); open(vf, "w").write(vars_)
@@ -507,7 +507,7 @@ if TEIL == "gui":
                    FAKE_FB_PORT=str(tel.port), FAKE_FB_BOOT_HOOK=tel.hook)
         home = os.path.join(W, "gui-home")
         p_ = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x1000x24", "java", "-Dtuxling.second=50", "-Duser.home=" + home,
-                               "-Dtuxling.releases=http://127.0.0.1:1/", "-cp", JAR + ":" + os.path.join(W, "klicker"),
+                               "-Dtuxling.releases=" + releases, "-cp", JAR + ":" + os.path.join(W, "klicker"),
                                "tuxling.installer.pruef.Klicker", FAKE] + steps, env=env, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True)
         out = p_.communicate(timeout=400)[0]
@@ -523,6 +523,19 @@ if TEIL == "gui":
         t = Telefon("tel-gui")
         t.android("a", "2111252325"); t.android("b", "2109171635")
         slot_b = {p: sha(f) for p, f in t.devs.items() if p.endswith("_b")}
+        # the release server answers, but has no release for this phone
+        class Leer(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200); self.send_header("Content-Length", "2"); self.end_headers(); self.wfile.write(b"[]")
+            def log_message(self, *a): pass
+        srv = http.server.HTTPServer(("127.0.0.1", 0), Leer)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        rc, out, fb = gui("gui-ohne-release", t, lk_vars(aktiv="a"), [
+            "click:I understand", "click:OnePlus 6", "click:Next", "see:tuxling 20260101.0000", "click:Next", "see:Slot a is the active slot"],
+            "http://127.0.0.1:%d/" % srv.server_address[1])
+        check("gui: release list empty: the package on this computer is chosen", rc == 0, out)
+        srv.shutdown()
+        shutil.rmtree(os.path.join(W, "gui-home/.config"))
         rc, out, fb = gui("gui-gesperrt", t, lk_vars(aktiv="a").replace("unlocked:yes", "unlocked:no"), [
             "click:I understand", "see:Which phone", shot("modell"), "click:OnePlus 6", "click:Next", "see:tuxling 20260101.0000",
             shot("modus"), "click:Next", "see:bootloader locked", shot("gesperrt"), "click:Unlock", "see:OEM unlocking", "click:Cancel"])

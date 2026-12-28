@@ -161,8 +161,8 @@ public final class Gui {
                 // without a choice so far: the newest release if it is downloaded already
                 if (!eigeneDatei && tuxPfad == null && liste != null && !liste.isEmpty() && liste.get(0).lokal() != null)
                     tuxPfad = liste.get(0).lokal();
-                // no release list: the newest package downloaded earlier, the same one the list shows first
-                if (!eigeneDatei && tuxPfad == null && liste == null) {
+                // no release to offer: the newest package downloaded earlier, the same one the list shows first
+                if (!eigeneDatei && tuxPfad == null && (liste == null || liste.isEmpty())) {
                     try {
                         List<Path> da = Bezug.vorhanden(modell, a.arbeit);
                         if (!da.isEmpty()) tuxPfad = da.get(0);
