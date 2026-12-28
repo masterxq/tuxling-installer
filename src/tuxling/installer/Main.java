@@ -107,18 +107,19 @@ public final class Main {
               --erase-userdata        back-to-android: erase userdata and metadata first (after the size of
                                       userdata changed)
 
-            OnePlus 6 (--model enchilada): tuxling always on slot a, slot b (Android) is never written. The
-            installer image starts from memory (fastboot boot), firmware is not written, dtbo_a is emptied. Without
-            stock data and calibrations.
+            OnePlus 6 (--model enchilada): tuxling goes to one slot, the other one is never written. Without --slot
+            the installer image reads both: the newest complete Android stays, tuxling gets the other slot (an older
+            Android would load an update, which is written over tuxling). The installer image starts from memory
+            (fastboot boot), firmware is not written, dtbo_<slot> is emptied. Without stock data and calibrations.
               --android-gib N         required with the stock table (userdata up to the end): userdata N GiB, the
                                       rest linux
               --clean                 create the file system in linux anew (default: keep user data)
               --no-backup             do not back up the old root file system as tar.gz first (default: backup to
                                       --backup FOLDER or <work>/backups)
-              --replace-android       go on although the only Android that can start is on slot a (before the first
-                                      write both slots are read: boot image, system and vendor)
-              --copy-firmware         copy the firmware from slot b to a, only when the bootloader reports slot a
-                                      as not bootable (with a confirmation)
+              --replace-android       go on although the only Android that can start is on the target slot (before the
+                                      first write both slots are read: boot image, system and vendor)
+              --copy-firmware         copy the firmware from the other slot, only when the bootloader reports the
+                                      target slot as not bootable (with a confirmation)
 
             Exit codes: 0 good, 1 error, 2 usage, 3 no phone, 4 check failed, 5 not confirmed, 6 the phone reports
             an error.
@@ -305,6 +306,7 @@ public final class Main {
                             sl.put(x.slot(), new LinkedHashMap<String, Object>(Map.of("content", x.art().name().toLowerCase(java.util.Locale.ROOT),
                                     "complete", x.vollstaendig(), "system", x.system(), "vendor", x.vendor(), "text", x.text())));
                         m.put("slots", sl);
+                        m.put("proposal", SlotLeser.vorschlag(slots, g.var("current-slot")));
                     }
                     m.put("variables", new LinkedHashMap<String, Object>(g.vars()));
                     if (g.userspace()) m.put("content", new LinkedHashMap<String, Object>(g.inhalt()));
@@ -320,7 +322,9 @@ public final class Main {
                     for (String z : Enchilada.ist(a) ? Enchilada.beschreibung(g) : Ablauf.beschreibung(g, e)) aus.println(z);
                     if (slots != null) {
                         for (SlotLeser.Inhalt x : slots.values()) aus.println("  Slot " + x.slot() + ": " + x.text());
-                        for (String z : SlotLeser.urteil(slots)) aus.println("  " + z);
+                        String ziel = a.slot != null ? a.slot : SlotLeser.vorschlag(slots, g.var("current-slot"));
+                        aus.println("  Slot for tuxling: " + ziel);
+                        for (String z : SlotLeser.urteil(slots, ziel)) aus.println("  " + z);
                     }
                     if (!g.userspace()) for (String z : Ablauf.pruefeBootloader(g, a.modell)) aus.println("DEVIATION: " + z);
                     for (Dateien.Befund b : dateien) aus.println((b.fehler() ? "FILE ERROR: " : b.stufe().equals(Dateien.WARNUNG) ? "FILE WARNING: " : "File: ") + b.feld() + ": " + b.text());
@@ -381,7 +385,7 @@ public final class Main {
                     if (!g.userspace()) {
                         List<String> ab = Enchilada.pruefeBootloader(g);
                         if (!ab.isEmpty()) throw new Ablauf.Abbruch(Ablauf.PRUEFUNG, "check failed: " + String.join("; ", ab));
-                        if (!a.ja && !frage(List.of("Start the installer image from memory (slot a becomes active, nothing else is written)"), List.of()))
+                        if (!a.ja && !frage(List.of("Start the installer image from memory (nothing is written)"), List.of()))
                             throw new Ablauf.Abbruch(Ablauf.NICHT_BESTAETIGT, "not confirmed");
                         Enchilada.starteInstallerImage(fb, g, Dateien.teile(a, m).installer(), a, m);
                     }

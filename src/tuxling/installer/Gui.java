@@ -109,7 +109,7 @@ public final class Gui {
     /** The model decides about packages, releases, pages and apps: everything read for the other one is dropped. */
     private void waehleModell(String modell) {
         a.modell = modell;
-        a.slot = op6() ? Enchilada.SLOT : null;
+        a.slot = null;
         a.androidGib = null;
         a.ohneAndroid = false;
         a.sauber = false;
@@ -412,11 +412,12 @@ public final class Gui {
         boolean d = !laeuft;
         if (s == 2) {
             w = imImage ? "Next" : "Start the installer image";
-            d = !laeuft && geraet != null && (imImage || (Ablauf.pruefeBootloader(geraet, a.modell).isEmpty() && a.slot != null
-                    && (op6() ? !Enchilada.slotUnstartbar(geraet, Enchilada.SLOT) : stockGueltig())));
+            d = !laeuft && geraet != null && (imImage || (Ablauf.pruefeBootloader(geraet, a.modell).isEmpty() && (op6() || a.slot != null
+                    && stockGueltig())));
         }
         if (s == 0) d = !ladeLaeuft;
         if (s == 1) d = dateiBefunde().stream().noneMatch(Dateien.Befund::fehler);
+        if (s == 3 && op6()) d = !laeuft && a.slot != null && !zielUnstartbar();
         if (s == 4) d = !laeuft && !firmwareFehler && stockGueltig();
         if (s == 8) { w = a.neu() ? "Install" : "Repair"; d = verstanden != null && verstanden.isSelected(); }
         if (s == 9) { w = fertig ? "Close" : "Running …"; d = fertig || !laeuft && !fertig; }
@@ -458,13 +459,13 @@ public final class Gui {
 
     private void abbrechen() {
         if (JOptionPane.showConfirmDialog(f, "Back to the bootloader? " + (op6() ? "Nothing was written." : "boot_" + a.slot + " keeps the installer image.")
-                + (aktivVorher != null && !aktivVorher.equals(a.slot) ? "\nThen slot " + aktivVorher + " becomes active again:\nfastboot -s "
+                + (!op6() && aktivVorher != null && !aktivVorher.equals(a.slot) ? "\nThen slot " + aktivVorher + " becomes active again:\nfastboot -s "
                 + geraet.serial() + " --set-active=" + aktivVorher : ""), "Cancel", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
         hintergrund("Restart into the bootloader", () -> {
             Fastboot fb = new Fastboot(a.fastboot, geraet.serial(), meldung());
             fb.rebootBootloader();
             fb.warte(false, a.warteSekunden);
-            if (aktivVorher != null && !aktivVorher.equals(a.slot)) fb.setActive(aktivVorher);
+            if (!op6() && aktivVorher != null && !aktivVorher.equals(a.slot)) fb.setActive(aktivVorher);
             return null;
         }, x -> { imImage = false; geraet = null; s = 2; zeige(); });
     }
@@ -477,8 +478,7 @@ public final class Gui {
         p.add(ueberschrift("Mode"));
         p.add(fett("What do you want to do?"));
         ButtonGroup g = new ButtonGroup();
-        p.add(wahl(g, a.neu(), "New installation", op6() ? "Install tuxling on slot a. Android on slot b can stay."
-                : "Install tuxling on one slot. Android on the other slot can stay.",
+        p.add(wahl(g, a.neu(), "New installation", "Install tuxling on one slot. Android on the other slot can stay.",
                 () -> a.befehl = "install"));
         p.add(wahl(g, !a.neu(), "Repair", op6() ? "Write the boot image again. Apps, settings and data stay."
                 : "Write boot image, firmware and stock data again. Apps, settings and data stay.",
@@ -781,18 +781,13 @@ public final class Gui {
                     !Enchilada.slotUnstartbar(geraet, sl)));
         p.add(c);
         if (!ab.isEmpty()) return;
-        if (Enchilada.slotUnstartbar(geraet, Enchilada.SLOT)) {
-            p.add(hinweis("fehler", "<b>The bootloader reports slot a as not bootable.</b> tuxling needs the firmware of slot a. The"
-                    + " command line can copy it from slot b: --model enchilada install --copy-firmware."));
-            return;
-        }
-        p.add(hinweis("info", "<b>tuxling always goes to slot a, slot b is never written.</b> \u201cStart the installer image\u201d"
-                + " starts it from memory and writes no partition." + (geraet.aktiverSlot().equals(Enchilada.SLOT) ? ""
-                : " Slot a becomes the active slot; Cancel makes slot " + geraet.aktiverSlot() + " active again.")));
-        if (geraet.aktiverSlot().equals(Enchilada.SLOT)) p.add(hinweis("warn",
-                "<b>Slot a is the active slot.</b> If Android runs there now, the installation replaces it. Before anything is written, the"
-                + " installer image checks whether slot b holds a complete Android."));
+        p.add(hinweis("info", "<b>\u201cStart the installer image\u201d starts it from memory and writes nothing.</b> It reads both slots;"
+                + " the slot for tuxling is chosen on the next page.<br>No stock package is needed: tuxling takes the firmware from the phone"
+                + " itself at the first start."));
     }
+
+    /** OnePlus 6: does the bootloader report the chosen slot as not bootable? */
+    private boolean zielUnstartbar() { return bootloader != null && a.slot != null && Enchilada.slotUnstartbar(bootloader, a.slot); }
 
     private void entsperreOp6() {
         Object[] k = {"Unlock", "Cancel"};
@@ -836,9 +831,20 @@ public final class Gui {
             JPanel sl = karte("What lies on the slots");
             for (SlotLeser.Inhalt x : a.lage.slots.values()) sl.add(grau(umbruch("Slot " + x.slot() + ": " + x.text())));
             p.add(sl);
-            boolean weg = SlotLeser.androidGehtVerloren(a.lage.slots);
-            p.add(hinweis(weg ? "fehler" : a.lage.slots.get("b").vollstaendig() ? "info" : "warn",
-                    esc(String.join("\n", SlotLeser.urteil(a.lage.slots))).replace("\n", "<br>")));
+            JPanel z = karte("Slot for tuxling");
+            ButtonGroup zg = new ButtonGroup();
+            String vor = SlotLeser.vorschlag(a.lage.slots, geraet.var("current-slot"));
+            for (String x : List.of("a", "b"))
+                z.add(wahl(zg, x.equals(a.slot), "Slot " + x + (x.equals(vor) ? " (recommended)" : ""),
+                        a.lage.slots.get(x).android() ? "The Android on this slot is replaced, slot " + Ablauf.anderer(x) + " is not written."
+                                : "Slot " + Ablauf.anderer(x) + " is not written.", () -> { a.slot = x; Enchilada.beginne(a); zeige(); }));
+            p.add(z);
+            boolean weg = SlotLeser.androidGehtVerloren(a.lage.slots, a.slot);
+            p.add(hinweis(weg ? "fehler" : a.slot.equals(vor) && a.lage.slots.get(Ablauf.anderer(a.slot)).vollstaendig() ? "info" : "warn",
+                    esc(String.join("\n", SlotLeser.urteil(a.lage.slots, a.slot))).replace("\n", "<br>")));
+            if (zielUnstartbar())
+                p.add(hinweis("fehler", "<b>The bootloader reports slot " + a.slot + " as not bootable.</b> tuxling needs the firmware of this slot."
+                        + " The command line can copy it from the other one: --model enchilada install --copy-firmware."));
         }
         if (!a.neu() || !altesRootfs()) return;
         JPanel d = karte("Data of the installed system");
@@ -1198,14 +1204,14 @@ public final class Gui {
         }
         a.pinDatei = a.pin != null ? Path.of("-") : null;
         a.telefon = geraet.serial();
-        a.androidErsetzen = op6() && a.lage.slots != null && SlotLeser.androidGehtVerloren(a.lage.slots);
+        a.androidErsetzen = op6() && a.lage.slots != null && SlotLeser.androidGehtVerloren(a.lage.slots, a.slot);
         p.add(ueberschrift("Summary"));
         p.add(unter("Please check. Nothing is written before \u201c" + (a.neu() ? "Install" : "Repair") + "\u201d."));
         JPanel k = karte("Plan");
         for (String z : Ablauf.plan(a, a.slot)) k.add(new JLabel("• " + z));
         p.add(k);
         StringBuilder w = new StringBuilder("<b>Please note:</b><ul>");
-        for (String z : op6() ? Enchilada.warnungen(a, bootloader) : Ablauf.warnungen(a, a.slot)) w.append("<li>").append(z).append("</li>");
+        for (String z : op6() ? Enchilada.warnungen(a, null) : Ablauf.warnungen(a, a.slot)) w.append("<li>").append(z).append("</li>");
         p.add(hinweis("fehler", w + "</ul>"));
         verstanden = new JCheckBox("Understood, " + (a.neu() ? "install" : "repair"));
         verstanden.setOpaque(false);
@@ -1383,6 +1389,7 @@ public final class Gui {
 
     /** OnePlus 6: starts the installer image from memory or replaces another one that runs already. */
     private void starteOp6() {
+        a.slot = null;
         Enchilada.beginne(a);
         if (bootloader != null && a.lage.vorher == null) a.lage.vorher = bootloader.aktiverSlot();
         hintergrund("Start the installer image", () -> {
@@ -1399,6 +1406,8 @@ public final class Gui {
         }, g -> {
             geraet = g;
             imImage = true;
+            a.slot = SlotLeser.vorschlag(a.lage.slots, g.var("current-slot"));
+            Enchilada.beginne(a);
             s = 3;
             zeige();
         }, null, this::abbruch);

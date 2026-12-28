@@ -60,6 +60,7 @@ case "$1" in
 		s=${1#--set-active=}
 		echo "AKTIV $s" >> "$FAKE_FB_LOG"
 		sed -i -E "s/^(current-slot: ?).*/\1$s/" "$FAKE_FB_VARS" ;;
+	reboot-bootloader) ;;
 	reboot)
 		echo image > "$FAKE_FB_ZUSTAND" ;;
 	boot)

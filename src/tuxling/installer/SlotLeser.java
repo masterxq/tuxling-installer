@@ -189,18 +189,50 @@ final class SlotLeser {
     private static String text(byte[] b, int o, int n) { return new String(b, o, n, StandardCharsets.UTF_8); }
 
     /**
-     * The verdict before the first write. Slot a is replaced: an Android that can start is lost when slot b holds none.
+     * The slot for tuxling: the one that holds Linux already, else the one without a complete Android, else the one with
+     * the older Android. An Android that is not the newest one loads an update sooner or later, and updates are written
+     * to the other slot, over tuxling. Without a difference the slot that is not active.
      */
-    static boolean androidGehtVerloren(Map<String, Inhalt> m) { return m.get("a").vollstaendig() && !m.get("b").vollstaendig(); }
-
-    static List<String> urteil(Map<String, Inhalt> m) {
+    static String vorschlag(Map<String, Inhalt> m, String aktiv) {
         Inhalt a = m.get("a"), b = m.get("b");
+        boolean la = a.art() == Art.LINUX, lb = b.art() == Art.LINUX;
+        if (la && lb) return aktiv;
+        if (la || lb) return la ? "a" : "b";
+        if (a.vollstaendig() != b.vollstaendig()) return a.vollstaendig() ? "b" : "a";
+        int n = a.vollstaendig() ? neuer(a, b) : 0;
+        return n != 0 ? n > 0 ? "b" : "a" : "a".equals(aktiv) ? "b" : "a";
+    }
+
+    /** Compares the builds (numbers of the time, 2111252325); 0 when they are equal or not comparable. */
+    private static int neuer(Inhalt x, Inhalt y) {
+        if (!x.system().matches("[0-9]{1,18}") || !y.system().matches("[0-9]{1,18}")) return 0;
+        return Long.compare(Long.parseLong(x.system()), Long.parseLong(y.system()));
+    }
+
+    /** The target slot is replaced: is the Android on it the only one that can start? */
+    static boolean androidGehtVerloren(Map<String, Inhalt> m, String ziel) {
+        return m.get(ziel).vollstaendig() && !m.get(Ablauf.anderer(ziel)).vollstaendig();
+    }
+
+    /** Both slots hold a complete Android and the target slot the newer one. */
+    static boolean neueresGehtVerloren(Map<String, Inhalt> m, String ziel) {
+        Inhalt a = m.get(ziel), b = m.get(Ablauf.anderer(ziel));
+        return a.vollstaendig() && b.vollstaendig() && neuer(a, b) > 0;
+    }
+
+    /** The verdict before the first write. */
+    static List<String> urteil(Map<String, Inhalt> m, String ziel) {
+        String o = Ablauf.anderer(ziel);
+        Inhalt a = m.get(ziel), b = m.get(o);
         List<String> l = new ArrayList<>();
-        if (b.vollstaendig()) l.add("Android on slot b is complete and stays." + (a.vollstaendig() ? " The Android on slot a is replaced"
-                + (a.system().equals(b.system()) ? " (same build)." : "; Android then runs as build " + b.system() + ".") : ""));
-        else l.add("Slot b holds no Android that can start: " + b.text() + ".");
-        if (androidGehtVerloren(m))
-            l.add("The only working Android is on slot a. The installation replaces it, afterwards the phone has no Android any more"
+        if (b.vollstaendig()) l.add("Android on slot " + o + " is complete and stays." + (a.vollstaendig() ? " The Android on slot " + ziel
+                + " is replaced" + (a.system().equals(b.system()) ? " (same build)." : "; Android then runs as build " + b.system() + ".") : ""));
+        else l.add("Slot " + o + " holds no Android that can start: " + b.text() + ".");
+        if (neueresGehtVerloren(m, ziel))
+            l.add("The Android on slot " + ziel + " is the newer one. The older one on slot " + o + " will load an update, and Android writes"
+                    + " updates to the other slot: over tuxling. Slot " + o + " is the better choice for tuxling.");
+        if (androidGehtVerloren(m, ziel))
+            l.add("The only working Android is on slot " + ziel + ". The installation replaces it, afterwards the phone has no Android any more"
                     + " until a stock package is written.");
         return l;
     }

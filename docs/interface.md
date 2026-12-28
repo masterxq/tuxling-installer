@@ -133,7 +133,7 @@ the phone, the checksums of the firmware of the other slot. If something differs
 The bootloader (abl) starts the installer image of the OnePlus 6 from memory (`fastboot boot`); it is never flashed.
 USB 18d1:d00d, serial number of the phone, same streams and `oem inhalt`/`lesen`/`pruefsumme`/`einstellungen`/
 `protokoll` as above, plus `oem firmware` (comparison of slot a against b) and `oem firmware-kopieren <name>`.
-tuxling always lives on slot a, in the partition `linux` behind userdata; slot b is never written. No stock data.
+tuxling lives in the partition `linux` behind userdata and starts from one slot; the other slot is never written. No stock data.
 
 ## 6. tuxling package
 One zip file per version, `tuxling-<model>-<version>.zip`, built by `build/image.sh` of the repository tuxling-image.

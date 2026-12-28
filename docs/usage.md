@@ -189,20 +189,24 @@ $J --model enchilada check                       # abl: unlocked, product, slots
 $J --model enchilada unlock                      # the phone asks on its display and erases userdata
 $J --model enchilada install --tuxling latest --android-gib 7 --yes   # stock phone
 $J --model enchilada install --tuxling latest                         # again, data stay
-$J --model enchilada repair --tuxling latest                          # dtbo_a and boot_a only
+$J --model enchilada repair --tuxling latest                          # dtbo and boot of the slot of tuxling only
 $J --model enchilada backup --tuxling latest --backup ~/backup        # root file system as tar.gz
-$J --model enchilada back-to-android --slot b    # after a stop; --erase-userdata if the table was changed
+$J --model enchilada back-to-android --slot a    # the slot of Android, after a stop; --erase-userdata if the table was changed
 ```
 Instead of `--tuxling` the single files: `--installer-image`, `--boot`, `--rootfs`.
 
-tuxling always lives on slot a, slot b (Android) is never written. Before the first write the installer checks the
+tuxling goes to one slot, the other one is never written. Without `--slot` the installer image reads both slots and
+the installer decides: the slot that holds tuxling already, else the one without a complete Android, else the one with
+the older Android, else the one that is not active. The newest Android has to stay: an older one loads an update sooner
+or later, and Android writes updates to the other slot, over tuxling. `check` and `content` name the slot
+(`proposal` with `--json`). Before the first write the installer checks the
 model in the installer image (abl: `androidboot.project_codename=enchilada`, `project_name=17819`; `getvar product`
-is `sdm845` on the 6T as well). The installer image starts from memory (`fastboot boot`); slot a is made active
-first if it is not. No stock data and no calibrations.
+is `sdm845` on the 6T as well). The installer image starts from memory (`fastboot boot`); the
+target slot is made active first if it is not, and the bootloader starts again. No stock data and no calibrations.
 - What lies on the slots is read in the installer image, before anything is written; abl cannot tell it. The boot
   image decides which system starts: an Android system next to a Linux boot image is a remainder. Android counts as
   complete when its boot image is undamaged (checksum in the header or the verified-boot footer, recomputed) and
-  boot, system and vendor are of the same build. When the only complete Android is on slot a, the run stops before
+  boot, system and vendor are of the same build. When the only complete Android is on the target slot, the run stops before
   the first write; `--replace-android` goes on.
 - Stock table (userdata up to the end, abl knows no partition `linux`): `--android-gib N` (or `--no-android`) is
   required. After the new table abl clears userdata and the installer image starts again.
@@ -213,9 +217,9 @@ first if it is not. No stock data and no calibrations.
   IMEI) and the small partitions beside them, about 60 MiB. tuxling writes none of them. The old root file system
   follows as `rootfs-<sha256>.tar.gz`; `--no-backup` turns off only that. Every content is kept once; the folder of
   the run holds only `SHA256SUMS` with the references. If the backup fails, nothing is written.
-- Firmware is not written; the comparison of a against b is only reported. `--copy-firmware` (b to a, only the
-  partitions that differ, with a confirmation) exists only when abl reports slot a as not bootable.
-- `dtbo_a` is emptied when it holds Android overlays. The update after the first start works as above.
+- Firmware is not written; the comparison of a against b is only reported. `--copy-firmware` (from the other slot, only the
+  partitions that differ, with a confirmation) exists only when abl reports the target slot as not bootable.
+- `dtbo_<slot>` is emptied when it holds Android overlays. The update after the first start works as above.
 
 ## Graphical assistant
 Without arguments. On the first start it shows the risks and goes on only after "I understand". Pages: model, mode
@@ -230,7 +234,8 @@ bootloader. Paths of the last
 run are filled in at the next start (`~/.config/tuxling-installer/last-used.properties`, only paths, slot, model and
 the confirmation of the risks).
 
-OnePlus 6: slot a is fixed, there is no page for stock data. The content page shows both slots, whether to keep the
+OnePlus 6: there is no page for stock data. The content page shows both slots, the choice of the slot for tuxling with the
+recommended one selected, whether to keep the
 data of an installed tuxling, and the backup of its root file system. Until the summary nothing is written.
 
 ## Maintenance

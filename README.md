@@ -9,7 +9,8 @@ slot, the stock data Linux needs to `vendor_boot_<slot>` (from the Android of th
 package), the root file system in checked chunks and the settings, and last the boot image. After the first start
 the phone updates itself through this PC (apt through a proxy of the installer on the USB network of the phone; the
 network setup of the PC is not changed). Data of the device (calibration, IMEI, camera EEPROM) stays where it is; the
-phone reads it itself. On the OnePlus 6 tuxling lives on slot a, Android on slot b keeps running.
+phone reads it itself. On the OnePlus 6 the newest Android stays and
+tuxling gets the other slot.
 
 ## Download and start
 Debian and Ubuntu: `sudo apt install ./tuxling-installer_<version>_all.deb` from the
@@ -62,7 +63,7 @@ Turn off system updates in the Android that stays: an Android update writes to t
   after a stop) finds it by its checksums, makes its slot active and starts it; by hand: in the bootloader (Volume
   down + Power) `fastboot -s <serial> --set-active=<other slot>`, then `fastboot -s <serial> reboot`. If the installer
   changed the size of userdata, Android starts in the factory state.
-- OnePlus 6: slot b keeps Android; `fastboot -s <serial> --set-active=b`.
+- OnePlus 6: the slot without tuxling keeps Android; `fastboot -s <serial> --set-active=<that slot>`.
 - A complete return to the stock state (both slots, original partition table) works with the official stock package
   of the manufacturer and its flashing tool. Relocking the bootloader is only safe with complete stock software.
 

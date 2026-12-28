@@ -37,8 +37,8 @@ public final class Auftrag {
     public boolean sicherungRootfs;
     public boolean sauber;                          // enchilada: new file system instead of keeping user data
     public boolean ohneSicherung;                   // enchilada: no backup of the old root file system
-    public boolean firmwareKopieren;                // enchilada: firmware b -> a when abl reports slot a unbootable
-    public boolean androidErsetzen;                 // enchilada: replace the only Android that can start (slot a)
+    public boolean firmwareKopieren;                // enchilada: firmware of the other slot when abl reports the target slot unbootable
+    public boolean androidErsetzen;                 // enchilada: replace the only Android that can start (on the target slot)
     public boolean ja;
     public boolean json;
     public Path tuxling;                            // tuxling package (installer image, boot image, root file system)

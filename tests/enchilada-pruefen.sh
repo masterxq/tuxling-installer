@@ -4,10 +4,10 @@
 # enchilada-einspielen, enchilada-gpt, lisbon-schreiben of the tuxling repo on a simulated /sys and /dev, root file
 # system as a directory); the bootloader is tests/fake-fastboot.sh ("fastboot boot" switches to the installer image;
 # a boot hook shows the partition linux once the table on the simulated LU has it, like the kernel after a restart).
-# Cases: installation on the stock table (set-active a, boot from RAM, GPT, erase userdata in the bootloader, second
+# Cases: target slot (the newest Android stays, installation on slot b and again); installation on the stock table (set-active a, boot from RAM, GPT, erase userdata in the bootloader, second
 # start, file system, rootfs, packages, settings, dtbo_a emptied, boot_a, slot b and firmware untouched); stock table
 # without --android-gib (stopped in the bootloader); reinstallation keeping user data with backup of the old root file
-# system; repair; refused: slot b, wrong product, boot image v2, installer image as --boot, new userdata size without
+# system; repair; refused: wrong product, boot image v2, installer image as --boot, new userdata size without
 # --sauber; tuxling package (installation, wrong model, swapped or damaged parts); --firmware-kopieren (refused while slot a is bootable, needed when abl reports it unbootable, copies only
 # the partitions that differ); pruefen.
 # Input (environment): TUXLING (checkout of the tuxling repo with rootfs/devices/enchilada/installer).
@@ -57,7 +57,7 @@ exec openssl passwd -6 "$3"
 STUBEOF
 chmod 755 "$W"/bin/*
 python3 -I - "$W" "$JAR" "$P/tests/fake-fastboot.sh" "$TUXLING/build/tools/mkbootimg_v0.py" "$1" <<'PYEOF'
-import atexit, hashlib, http.server, threading, io, json, os, shutil, socket, struct, subprocess, sys, tarfile, time, uuid, zipfile, zlib
+import atexit, hashlib, http.server, threading, io, json, os, re, shutil, socket, struct, subprocess, sys, tarfile, time, uuid, zipfile, zlib
 W, JAR, FAKE, MKBOOT, TEIL = sys.argv[1:6]
 ok = True
 M = 1 << 20
@@ -203,8 +203,12 @@ class Telefon:
         if self.proc.poll() is None:
             self.proc.terminate(); self.proc.wait()
 
-open(os.path.join(W, "hook.py"), "w").write('''import os, subprocess, sys
+open(os.path.join(W, "hook.py"), "w").write('''import os, re, subprocess, sys
 w = sys.argv[1]
+# abl passes the active slot to the kernel
+s = re.search(r"^current-slot: ?_?([ab])", open(os.environ["FAKE_FB_VARS"]).read(), re.M).group(1)
+c = open(os.path.join(w, "cmdline")).read()
+open(os.path.join(w, "cmdline"), "w").write(re.sub("slot_suffix=_[ab]", "slot_suffix=_" + s, c))
 z = subprocess.run([os.path.join(os.path.dirname(w), "bin/enchilada-gpt"), "--geraet", os.path.join(w, "dev/sda"), "zeigen"],
                    capture_output=True, text=True, env=dict(os.environ, ENCHILADA_GPT_BS="4096")).stdout
 if "layout=linux" in z and not os.path.exists(os.path.join(w, "sys/class/block/sda3")):
@@ -378,17 +382,16 @@ if TEIL == "cli":
     open(t.devs["dtbo_a"], "r+b").write(b"\xd7\xb7\xab\x1e" + bytes(M - 4))
     open(t.devs["boot_a"], "r+b").write(bytes(M))
     rc, out, fb = lauf("reparieren", t, "image", lk_vars(aktiv="a", linux=True), [
-        "repair", "--boot", boot, "--yes"])
+        "repair", "--boot", boot, "--slot", "a", "--yes"])
     check("repair: rc 0, dtbo_a empty, boot_a = boot image, root file system stays", rc == 0 and open(t.devs["dtbo_a"], "rb").read() == bytes(M)
           and sha(t.devs["boot_a"], os.path.getsize(boot)) == sha(boot)
           and open(os.path.join(m, "home/mobian/datei")).read() == "nutzer\n", out)
 
     # ---- refusals
     for name, zustand, v, args, code in (
-            ("slot-b", "lk", lk_vars(), ["--slot", "b"], 2),
             ("produkt", "lk", lk_vars(product="sdm660"), [], 4),
             ("fw-ohne-grund", "lk", lk_vars(linux=True), ["--copy-firmware"], 2),
-            ("a-unstartbar", "lk", lk_vars(a_unbootable="yes", linux=True), [], 4),
+            ("a-unstartbar", "lk", lk_vars(a_unbootable="yes", linux=True), ["--slot", "a"], 4),
             ("boot-als-installer", "lk", lk_vars(linux=True), ["--boot-statt"], 2)):
         extra = [a for a in args if a != "--boot-statt"]
         b = inst if "--boot-statt" in args else boot
@@ -438,8 +441,11 @@ if TEIL == "cli":
 if TEIL == "slots":
     # ---- content of the slots: what counts is the image that starts, not remainders of an Android
     N, A = "2111252325", "2109171635"
+    vorschlag = {}
     def slots(name, t):
         rc, out, fb = lauf(name, t, "image", lk_vars(aktiv="a"), ["content", "--json"])
+        v = re.search(r'"proposal"\s*:\s*"([ab])"', out)
+        vorschlag[name] = v and v.group(1)
         try:
             return json.loads([z for z in out.splitlines() if z.startswith("{")][-1] if not out.startswith("{\n") else out)["slots"], out
         except (ValueError, KeyError, IndexError):
@@ -450,6 +456,14 @@ if TEIL == "slots":
     check("slots: Android on both slots, each with its build", all(s_[x].get("content") == "android" and s_[x].get("complete") for x in "ab")
           and s_["a"]["system"] == N and s_["b"]["system"] == A, out)
     whole = s_
+    check("slots: newer Android on a: tuxling goes to b", vorschlag["slots-zwei"] == "b", out)
+    t.android("a", A); t.android("b", N)
+    s_, out = slots("slots-b-neuer", t)
+    check("slots: newer Android on b: tuxling goes to a", vorschlag["slots-b-neuer"] == "a", out)
+    t.android("a", N)
+    s_, out = slots("slots-gleich", t)
+    check("slots: same build on both: the slot that is not active", vorschlag["slots-gleich"] == "b", out)
+    t.android("b", A)
     br = os.path.join(W, "slots-break.break"); open(br, "w").write("x\n" * 3)
     s_, out = slots("slots-break", t)
     check("slots: broken USB transfers are repeated, same result", os.path.getsize(br) == 0 and s_ == whole, out)
@@ -461,6 +475,7 @@ if TEIL == "slots":
     s_, out = slots("slots-rest", t)
     check("slots: tuxling over a stock image (footer, system and vendor left behind) is Linux", s_["a"].get("content") == "linux"
           and not s_["a"]["complete"] and "remainder" in s_["a"]["text"] and s_["b"].get("complete") is True, out)
+    check("slots: the slot with tuxling is taken again", vorschlag["slots-rest"] == "a", out)
     t.android("b", A, vendor=N)
     s_, out = slots("slots-gemischt", t)
     check("slots: system and vendor of different builds: not complete", s_["b"].get("content") == "android" and s_["b"]["complete"] is False, out)
@@ -484,17 +499,35 @@ if TEIL == "slots":
     open(ue, "w").write(alt.replace("persist", "fehlt"))
     gpt0 = t.zeigen()
     rc, out, fb = lauf("ohne-persist", t, "image", lk_vars(aktiv="a"), ["install", "--installer-image", inst, "--boot", boot, "--rootfs", rootfs,
-                                                                     "--android-gib", "7", "--no-upgrade", "--yes"])
+                                                                     "--android-gib", "7", "--no-upgrade", "--slot", "a", "--yes"])
     check("backup of the phone data fails: stopped, table unchanged", rc != 0 and "partition persist not found" in out and t.zeigen() == gpt0, out)
     open(ue, "w").write(alt)
     t.android("a", N)
     vorher = {p: sha(f) for p, f in t.devs.items()}; gpt0 = t.zeigen()
     W_ARGS = ["install", "--installer-image", inst, "--boot", boot, "--rootfs", rootfs, "--android-gib", "7", "--no-upgrade", "--yes"]
-    rc, out, fb = lauf("verlust", t, "lk", lk_vars(aktiv="a"), W_ARGS)
+    rc, out, fb = lauf("verlust", t, "lk", lk_vars(aktiv="a"), W_ARGS + ["--slot", "a"])
     check("only Android on slot a: rc 4, nothing written", rc == 4 and "--replace-android" in out and lk_schreib(fb) == [B_INST]
           and t.zeigen() == gpt0 and {p: sha(f) for p, f in t.devs.items()} == vorher, out)
-    rc, out, fb = lauf("verlust-ok", t, "image", lk_vars(aktiv="a"), W_ARGS + ["--replace-android"])
+    rc, out, fb = lauf("verlust-ok", t, "image", lk_vars(aktiv="a"), W_ARGS + ["--slot", "a", "--replace-android"])
     check("only Android on slot a: --replace-android goes on", rc == 0 and sha(t.devs["boot_a"], os.path.getsize(boot)) == sha(boot), out)
+    t.stop()
+
+    # ---- the newest Android is on slot a (active): tuxling goes to slot b, slot a stays as it is
+    t = Telefon("tel-b")
+    t.android("a", N); t.android("b", A)
+    alt = {p: sha(f) for p, f in t.devs.items()}
+    gleich = [p for p in alt if p[-2:] == "_a" or p in ("abl_b", "modem_b", "xbl_b", "system_b", "vendor_b", "vbmeta_b", "persist")]
+    rc, out, fb = lauf("nach-b", t, "lk", lk_vars(aktiv="a"), W_ARGS)
+    check("target b: read on a, set-active b, erase userdata, everything on b", rc == 0
+          and lk_schreib(fb) == [B_INST, "AKTIV b", B_INST, "ERASE userdata", B_INST], out + str(lk_schreib(fb)))
+    check("target b: boot_b written, dtbo_b empty, root file system there", sha(t.devs["boot_b"], os.path.getsize(boot)) == sha(boot)
+          and open(t.devs["dtbo_b"], "rb").read() == bytes(M) and os.path.exists(os.path.join(t.mp, "neu.bin")))
+    check("target b: slot a, firmware and system of b unchanged", [p for p in gleich if sha(t.devs[p]) != alt[p]] == [])
+    rc, out, fb = lauf("nach-b-wieder", t, "lk", lk_vars(aktiv="b", linux=True), W_ARGS[:7] + ["--no-upgrade", "--no-backup", "--yes"])
+    check("target b: again on b, slot a unchanged", rc == 0 and lk_schreib(fb) == [B_INST]
+          and [p for p in gleich if sha(t.devs[p]) != alt[p]] == [], out + str(lk_schreib(fb)))
+    rc, out, fb = lauf("b-aus-image-a", t, "image", lk_vars(aktiv="b", linux=True), ["repair", "--installer-image", inst, "--boot", boot, "--slot", "b", "--yes"])
+    check("target b: repair from the running installer image", rc == 0 and [p for p in gleich if sha(t.devs[p]) != alt[p]] == [], out)
     t.stop()
 
 if TEIL == "gui":
@@ -522,7 +555,7 @@ if TEIL == "gui":
         shutil.copy(PAKET, home)
         t = Telefon("tel-gui")
         t.android("a", "2111252325"); t.android("b", "2109171635")
-        slot_b = {p: sha(f) for p, f in t.devs.items() if p.endswith("_b")}
+        slot_a = {p: sha(f) for p, f in t.devs.items() if p.endswith("_a")}
         # the release server answers, but has no release for this phone
         class Leer(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
@@ -531,7 +564,7 @@ if TEIL == "gui":
         srv = http.server.HTTPServer(("127.0.0.1", 0), Leer)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         rc, out, fb = gui("gui-ohne-release", t, lk_vars(aktiv="a"), [
-            "click:I understand", "click:OnePlus 6", "click:Next", "see:tuxling 20260101.0000", "click:Next", "see:Slot a is the active slot"],
+            "click:I understand", "click:OnePlus 6", "click:Next", "see:tuxling 20260101.0000", "click:Next", "see:It reads both slots"],
             "http://127.0.0.1:%d/" % srv.server_address[1])
         check("gui: release list empty: the package on this computer is chosen", rc == 0, out)
         srv.shutdown()
@@ -541,26 +574,28 @@ if TEIL == "gui":
             shot("modus"), "click:Next", "see:bootloader locked", shot("gesperrt"), "click:Unlock", "see:OEM unlocking", "click:Cancel"])
         check("gui: locked bootloader: unlock offered, nothing written", rc == 0 and lk_schreib(fb) == [], out)
         rc, out, fb = gui("gui-neu", t, lk_vars(aktiv="a"), [
-            "see:Which phone", "click:Next", "see:tuxling 20260101.0000", "click:Next", "see:Slot a is the active slot", shot("verbinden"),
-            "click:Start the installer image", "see:not installed", "see:Android on slot b is complete", "absent:Stock data", shot("inhalt"), "click:Next",
+            "see:Which phone", "click:Next", "see:tuxling 20260101.0000", "click:Next", "see:It reads both slots", shot("verbinden"),
+            "click:Start the installer image", "see:not installed", "see:Slot b (recommended)", "see:Android on slot a is complete", "absent:Stock data", shot("inhalt"),
+            "click:Slot a", "see:will load an update", shot("inhalt-neueres"), "click:Slot b", "absent:will load an update", "click:Next",
             "see:Split of the storage", "spin:9", shot("partitionen"), "click:Next", "see:Weiler", "click:Update the system",
             "click:Next", "see:Phone name", shot("einstellungen"), "click:Next", "see:userdata (Android) 9 GiB", shot("zusammenfassung"),
             "click:Understood", "click:Install", "see:Written. The phone starts", shot("lauf")])
         g = t.zeigen()
         check("gui: installation on the stock table with 9 GiB for Android", rc == 0 and g.get("layout") == "linux"
               and 9 << 30 <= int(g.get("userdata_bytes", 0)) < (9 << 30) + M
-              and lk_schreib(fb) == [B_INST, "ERASE userdata", B_INST], out + str(lk_schreib(fb)))
-        check("gui: boot_a, dtbo_a and root file system written, slot b unchanged",
-              sha(t.devs["boot_a"], os.path.getsize(boot)) == sha(boot) and open(t.devs["dtbo_a"], "rb").read() == bytes(M)
-              and os.path.exists(os.path.join(t.mp, "neu.bin")) and {p: sha(f) for p, f in t.devs.items() if p.endswith("_b")} == slot_b)
+              and lk_schreib(fb) == [B_INST, "AKTIV b", B_INST, "ERASE userdata", B_INST], out + str(lk_schreib(fb)))
+        check("gui: boot_b, dtbo_b and root file system written, slot a unchanged",
+              sha(t.devs["boot_b"], os.path.getsize(boot)) == sha(boot) and open(t.devs["dtbo_b"], "rb").read() == bytes(M)
+              and os.path.exists(os.path.join(t.mp, "neu.bin")) and {p: sha(f) for p, f in t.devs.items() if p.endswith("_a")} == slot_a)
         os.makedirs(os.path.join(t.mp, "home/mobian"), exist_ok=True)
         open(os.path.join(t.mp, "home/mobian/datei"), "w").write("nutzer\n")
         gpt1 = t.zeigen()
-        rc, out, fb = gui("gui-wieder", t, lk_vars(aktiv="b", linux=True), [
-            "click:Next", "click:Next", "see:Slot a becomes the active slot", "click:Start the installer image", "see:Keep my data",
+        rc, out, fb = gui("gui-wieder", t, lk_vars(aktiv="a", linux=True), [
+            "click:Next", "click:Next", "see:It reads both slots", "click:Start the installer image", "see:Keep my data", "see:Slot b (recommended)",
             shot("inhalt-alt"), "click:Next", "see:The split stays", "click:Next", "see:Weiler", "click:Next", "see:Phone name", "click:Next",
             "see:user data stays", "click:Understood", "click:Install", "see:Written. The phone starts"])
         check("gui: again: data kept, table unchanged, backup made", rc == 0 and t.zeigen() == gpt1
+              and lk_schreib(fb) == [B_INST, "AKTIV b", B_INST] and {p: sha(f) for p, f in t.devs.items() if p.endswith("_a")} == slot_a
               and open(os.path.join(t.mp, "home/mobian/datei")).read() == "nutzer\n"
               and any(f.startswith("rootfs-") for f in os.listdir(os.path.join(W, "gui-home/tuxling-installer/backup", SER))), out)
         # the Moto G60s in the same assistant: its own package, pages and connection check
@@ -573,7 +608,7 @@ if TEIL == "gui":
               "slot-bootable:_a: yes\nslot-bootable:_b: yes\nslot-successful:_b: yes\n")
         rc, out, fb = gui("gui-lisbon", t, lv, [
             "click:Motorola", "click:Next", "see:tuxling-lisbon-", "see:tuxling 20260101.0000", "click:Next", "see:Volume down + Power",
-            "see:Target slot for tuxling", "see:Stock data", "absent:always goes to slot a", shot("lisbon")])
+            "see:Target slot for tuxling", "see:Stock data", "absent:It reads both slots", shot("lisbon")])
         check("gui: Moto G60s: own package, connection page with target slot and stock data", rc == 0 and lk_schreib(fb) == [], out)
         t.stop()
     else:
