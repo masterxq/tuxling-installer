@@ -38,6 +38,12 @@ public final class Fastboot {
             return false;
         }
 
+        /** The device answered FAIL; otherwise the transfer failed ("Status read failed", "Write to device failed" ...). */
+        boolean abgelehnt() {
+            for (String z : zeilen) if (z.contains("FAILED (remote")) return true;
+            return false;
+        }
+
         /** Text of FAIL from the device, or all lines. */
         String fehlertext() {
             Pattern p = Pattern.compile("FAILED \\(remote: '(.*)'\\)");
@@ -110,10 +116,13 @@ public final class Fastboot {
         return lauf(b, sekunden, zeigen ? log : null);
     }
 
-    /** Runs a command; FAIL becomes Abgelehnt with the text of the device. Returns the INFO lines. */
+    /** Runs a command; FAIL becomes Abgelehnt with the text of the device, a broken transfer an IOException. Returns the INFO lines. */
     public List<String> pruefe(long sekunden, boolean zeigen, String... args) throws IOException {
         Lauf l = befehl(sekunden, zeigen, args);
-        if (l.fehlgeschlagen()) throw new Abgelehnt(l.fehlertext());
+        if (l.fehlgeschlagen()) {
+            if (l.abgelehnt()) throw new Abgelehnt(l.fehlertext());
+            throw new IOException("USB transfer to the phone failed: " + l.fehlertext());
+        }
         return l.info();
     }
 

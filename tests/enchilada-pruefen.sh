@@ -223,7 +223,8 @@ def lauf(name, tel, zustand, vars_, args, stdin=""):
     zf = os.path.join(W, name + ".zustand"); open(zf, "w").write(zustand + "\n")
     vf = os.path.join(W, name + ".vars"); open(vf, "w").write(vars_)
     env = dict(os.environ, FAKE_FB_LOG=log, FAKE_FB_ZUSTAND=zf, FAKE_FB_VARS=vf, FAKE_FB_SERIAL=SER,
-               FAKE_FB_PORT=str(tel.port if tel else 1), FAKE_FB_BOOT_HOOK=tel.hook if tel else "")
+               FAKE_FB_PORT=str(tel.port if tel else 1), FAKE_FB_BOOT_HOOK=tel.hook if tel else "",
+               FAKE_FB_BREAK=os.path.join(W, name + ".break"))
     r = subprocess.run(["java", "-Dtuxling.second=50", "-jar", JAR, "--model", "enchilada", "--fastboot", FAKE, "--work",
                         os.path.join(W, name + ".arbeit"), "--wait", "20", "--update-wait", "3"] + args, env=env, input=stdin,
                        capture_output=True, text=True, timeout=900)
@@ -444,6 +445,13 @@ if TEIL == "slots":
     s_, out = slots("slots-zwei", t)
     check("slots: Android on both slots, each with its build", all(s_[x].get("content") == "android" and s_[x].get("complete") for x in "ab")
           and s_["a"]["system"] == N and s_["b"]["system"] == A, out)
+    whole = s_
+    br = os.path.join(W, "slots-break.break"); open(br, "w").write("x\n" * 3)
+    s_, out = slots("slots-break", t)
+    check("slots: broken USB transfers are repeated, same result", os.path.getsize(br) == 0 and s_ == whole, out)
+    open(os.path.join(W, "slots-dead.break"), "w").write("x\n" * 500)
+    rc, out, fb = lauf("slots-dead", t, "image", lk_vars(aktiv="a"), ["content", "--json"])
+    check("slots: no transfer works: an error, no statement about the slots", rc != 0 and "USB transfer" in out and '"slots"' not in out, out)
     with open(t.devs["boot_a"], "r+b") as f:
         f.write(open(boot, "rb").read())
     s_, out = slots("slots-rest", t)

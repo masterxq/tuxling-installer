@@ -5,7 +5,8 @@
 #          boot <image> ("BOOT <sha256>") -> image, after $FAKE_FB_BOOT_HOOK (if set) ran;
 #          oem partition sha256 <p> <offset> <bytes> over the file $FAKE_FB_PARTS/<p> (if set) like the Motorola lk
 #   image  installer image: every command goes to the real fastboot program at tcp:127.0.0.1:$FAKE_FB_PORT (the
-#          fastboot service of the installer image running on the PC); reboot-bootloader -> lk
+#          fastboot service of the installer image running on the PC); reboot-bootloader -> lk;
+#          one get_staged fails like a broken USB transfer per line of the file $FAKE_FB_BREAK (if set)
 # Every call is logged to $FAKE_FB_LOG; device commands without -s <serial> are refused.
 echo "$*" >> "$FAKE_FB_LOG"
 if [ "$1" = devices ]; then
@@ -23,6 +24,12 @@ if [ "$(cat "$FAKE_FB_ZUSTAND")" = image ]; then
 		fastboot -s "tcp:127.0.0.1:$FAKE_FB_PORT" reboot-bootloader; rc=$?
 		echo lk > "$FAKE_FB_ZUSTAND"
 		exit $rc
+	fi
+	if [ "$1" = get_staged ] && [ -s "${FAKE_FB_BREAK:-}" ]; then
+		sed -i 1d "$FAKE_FB_BREAK"
+		echo "Uploading '$2'                              FAILED (Status read failed (Protocol error))" >&2
+		echo "fastboot: error: Command failed" >&2
+		exit 1
 	fi
 	exec fastboot -s "tcp:127.0.0.1:$FAKE_FB_PORT" "$@"
 fi
