@@ -398,6 +398,11 @@ if TEIL == "cli":
         rc, out, fb = lauf(name, t, zustand, v, ["install", "--installer-image", inst, "--boot", b, "--rootfs", rootfs,
                                                   "--no-backup", "--yes"] + extra)
         check("refused %-18s rc %d, nothing written" % (name, code), rc == code and lk_schreib(fb) == [], out)
+    open(os.path.join(W, "kein-start.break.boot"), "w").close()
+    rc, out, fb = lauf("kein-start", t, "lk", lk_vars(linux=True), ["install", "--installer-image", inst, "--boot", boot, "--rootfs", rootfs,
+                                                                   "--no-backup", "--yes"])
+    check("abl does not start the image: said clearly, bootloader restarted, nothing written", rc != 0 and "did not start it" in out
+          and lk_schreib(fb) == [B_INST] and "reboot-bootloader" in fb, out)
     v2 = os.path.join(W, "v2.img")
     d = bytearray(open(boot, "rb").read()); struct.pack_into("<I", d, 40, 2); open(v2, "wb").write(d)
     rc, out, fb = lauf("v2", t, "lk", lk_vars(linux=True), ["repair", "--installer-image", inst, "--boot", v2, "--yes"])

@@ -69,6 +69,8 @@ case "$1" in
 		echo "BOOT $(sha256sum < "$2" | cut -c1-64)" >> "$FAKE_FB_LOG"
 		[ -z "${FAKE_FB_BOOT_HOOK:-}" ] || "$FAKE_FB_BOOT_HOOK" || exit 1
 		echo "Booting  OKAY [  0.010s]" >&2
+		# abl that says OKAY and then cannot start the image
+		[ ! -e "${FAKE_FB_BREAK:-/nonexistent}.boot" ] || exit 0
 		echo image > "$FAKE_FB_ZUSTAND" ;;
 	oem)
 		if [ "$2" = partition ] && [ "$3" = sha256 ] && [ -n "${FAKE_FB_PARTS:-}" ]; then

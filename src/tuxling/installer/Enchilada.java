@@ -355,7 +355,18 @@ final class Enchilada {
         fb.pruefe(300, true, "boot", image.toString());
         Ablauf.pause(5);
         log.info("waiting for the installer image (at most " + a.warteSekunden + " s)");
-        fb.warte(true, a.warteSekunden, "Waiting for the installer image to start (usually 15 to 30 s)", log);
+        String text = "Waiting for the installer image to start (usually 15 to 30 s)";
+        try {
+            fb.warte(true, Math.min(25, a.warteSekunden), text, log);
+        } catch (IOException e) {
+            // abl says OKAY before it tries: when it cannot start the image, it stays in fastboot mode and refuses the next one
+            if (Fastboot.geraete(a.fastboot).contains(fb.serial) && !fb.istUserspace()) {
+                neuInDenLader(fb, a);
+                throw new Ablauf.Abbruch(Ablauf.TELEFON, "the bootloader took the installer image, but did not start it (nothing written)."
+                        + " The bootloader was restarted, try again; if it happens again, this image does not fit the phone");
+            }
+            fb.warte(true, a.warteSekunden, text, log);
+        }
         a.lage.modus = "installer image";
     }
 
