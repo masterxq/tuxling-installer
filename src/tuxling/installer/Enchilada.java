@@ -38,6 +38,8 @@ final class Enchilada {
     static final long MIN_USERDATA = 1L << 30, MIN_LINUX = 8L << 30;
     /** Battery level below which nothing is written. */
     static final int MIN_AKKU = 25;
+    /** mV in abl, which reports no percentage: about a quarter. The installer image has no fuel gauge. */
+    static final int MIN_AKKU_MV = 3700;
 
     /** Titles of the steps only the OnePlus 6 has. */
     static final String S_FIRMWARE = "Copy the firmware from the other slot", S_DTBO = "Empty dtbo";
@@ -121,6 +123,9 @@ final class Enchilada {
         if (!g.entsperrt()) ab.add("bootloader locked (command unlock; erases userdata)");
         if (!g.var("slot-count").equals("2")) ab.add("slot-count is " + g.var("slot-count") + ", expected 2");
         if (Ablauf.anderer(g.aktiverSlot()) == null) ab.add("active slot unknown (current-slot " + g.var("current-slot") + ")");
+        String mv = g.var("battery-voltage").trim();
+        if (mv.matches("[0-9]{4}") && Integer.parseInt(mv) < MIN_AKKU_MV)
+            ab.add("battery " + mv + " mV: charge the phone first (at least " + MIN_AKKU_MV + " mV)");
         return ab;
     }
 
@@ -527,7 +532,8 @@ final class Enchilada {
             t.fb.reboot();
             st.schritt(nr++, "ok");
             a.lage.modus = "tuxling";
-            log.info("Written. The phone starts tuxling on slot " + a.slot + "; the first start fetches the firmware (droid-juicer) and restarts once.");
+            log.info("Written. The phone starts tuxling on slot " + a.slot + "; the first start fetches the firmware from the Android partitions"
+                    + " and restarts once. The display can stay dark for up to two minutes, leave the cable connected.");
             if (Aktualisierung.noetig(a)) {
                 st.schritt(nr, "running");
                 st.schritt(nr, Aktualisierung.bediene(a, t.fb.serial, debs, log) ? "ok" : "warning");

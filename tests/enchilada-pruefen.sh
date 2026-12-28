@@ -262,7 +262,7 @@ mkboot(inst, "console=ttyMSM0,115200 loglevel=4 panic=10 tuxling.installer")
 rootfs = os.path.join(W, "rootfs.tar.gz")
 targz(rootfs, [("etc/lisbon-rootfs", b"stand=NEU\n"), ("etc/os-release", b"PRETTY_NAME=\"Debian\"\n"),
                ("usr/lib/systemd/systemd", b"neu\n"), ("etc/hosts", b"127.0.0.1\tlocalhost\n127.0.1.1\tenchilada\n"),
-               ("etc/hostname", b"enchilada\n"), ("etc/shadow", b"root:*:20000:0:99999:7:::\nmobian:$6$x:20000:0:99999:7:::\n"),
+               ("etc/hostname", b"enchilada\n"), ("etc/shadow", b"root:*:20000:0:99999:7:::\nmobian:$6$x:20001:0:99999:7:::\n"),
                ("neu.bin", os.urandom(9 * M))])
 open(os.path.join(W, "id.pub"), "w").write("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITEST test@pc\n")
 def lk_schreib(fb):
@@ -294,9 +294,10 @@ if TEIL == "cli":
     check("stock table without --android-gib: rc 2, nothing written", rc == 2 and lk_schreib(fb) == [] and t.zeigen() == gpt0, out)
 
     # ---- installation on the stock table
+    pin = os.path.join(W, "pin"); open(pin, "w").write("2468\n")
     rc, out, fb = lauf("neu", t, "lk", lk_vars(), [
         "install", "--installer-image", inst, "--boot", boot, "--rootfs", rootfs, "--android-gib", "7",
-        "--apps", "weiler", "--name", "op6-test", "--ssh-key", os.path.join(W, "id.pub"), "--yes"])
+        "--apps", "weiler", "--name", "op6-test", "--pin-file", pin, "--ssh-key", os.path.join(W, "id.pub"), "--yes"])
     check("new: rc 0", rc == 0, out)
     check("new: bootloader: boot (model), set-active a, boot, erase userdata, boot",
           lk_schreib(fb) == [B_INST, "AKTIV a", B_INST, "ERASE userdata", B_INST], lk_schreib(fb))
@@ -316,6 +317,9 @@ if TEIL == "cli":
           and "host=172.16." in open(os.path.join(m, "var/lib/tuxling/installer/update.conf")).read()
           and open(os.path.join(m, "etc/hostname")).read() == "op6-test\n"
           and "AAAAITEST" in open(os.path.join(m, "root/.ssh/authorized_keys")).read())
+    z = [x.split(":") for x in open(os.path.join(m, "etc/shadow")).read().splitlines() if x.startswith("mobian:")][0]
+    check("new: PIN set, date of the last change stays (0 would stop the automatic login)", z[1].startswith("$6$") and z[1] != "$6$x"
+          and z[2] == "20001", z)
     bk = os.path.join(W, "neu.arbeit/backups", SER)
     bf = [f for f in os.listdir(bk) if os.path.isfile(os.path.join(bk, f))] if os.path.isdir(bk) else []
     check("new: data of the phone backed up before the table, no root file system", bf == ["persist-%s.img" % persist]
@@ -389,6 +393,7 @@ if TEIL == "cli":
 
     # ---- refusals
     for name, zustand, v, args, code in (
+            ("akku", "lk", lk_vars(linux=True).replace("4314", "3512"), [], 4),
             ("produkt", "lk", lk_vars(product="sdm660"), [], 4),
             ("fw-ohne-grund", "lk", lk_vars(linux=True), ["--copy-firmware"], 2),
             ("a-unstartbar", "lk", lk_vars(a_unbootable="yes", linux=True), ["--slot", "a"], 4),
