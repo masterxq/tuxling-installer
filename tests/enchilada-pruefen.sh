@@ -531,6 +531,18 @@ if TEIL == "gui":
         check("gui: again: data kept, table unchanged, backup made", rc == 0 and t.zeigen() == gpt1
               and open(os.path.join(t.mp, "home/mobian/datei")).read() == "nutzer\n"
               and any(f.startswith("rootfs-") for f in os.listdir(os.path.join(W, "gui-home/tuxling-installer/backup"))), out)
+        # the Moto G60s in the same assistant: its own package, pages and connection check
+        li, lb = os.path.join(W, "l-installer.img"), os.path.join(W, "l-boot.img")
+        for f, c in ((li, "bootopt=64S3 lisbon.installer"), (lb, "bootopt=64S3")):
+            subprocess.run(["python3", "-I", MKBOOT.replace("_v0", "_v2"), os.path.join(W, "kernel"), os.path.join(W, "ramdisk"),
+                            os.path.join(W, "ramdisk"), c, f], check=True, stdout=subprocess.DEVNULL)
+        paket(os.path.join(home, "tuxling-lisbon-20260101.0000.zip"), device="lisbon", boot_=lb, inst_=li)
+        lv = ("product: lisbon\nsku: XT2133-2\nsecurestate: flashing_unlocked\nslot-count: 2\ncurrent-slot: _b\n"
+              "slot-bootable:_a: yes\nslot-bootable:_b: yes\nslot-successful:_b: yes\n")
+        rc, out, fb = gui("gui-lisbon", t, lv, [
+            "click:Motorola", "click:Next", "see:tuxling-lisbon-", "see:tuxling 20260101.0000", "click:Next", "see:Volume down + Power",
+            "see:Target slot for tuxling", "see:Stock data", "absent:always goes to slot a", shot("lisbon")])
+        check("gui: Moto G60s: own package, connection page with target slot and stock data", rc == 0 and lk_schreib(fb) == [], out)
         t.stop()
     else:
         print("  graphical assistant: skipped (xvfb-run missing)")
