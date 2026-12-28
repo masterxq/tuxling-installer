@@ -69,6 +69,26 @@ public final class Fastboot {
         this.log = log;
     }
 
+    /**
+     * Is a Qualcomm phone in its emergency download mode (EDL, USB 05c6:9008) or crash dump mode (05c6:900e) connected? The
+     * display stays black in both. Read from sysfs, without it (not Linux) false.
+     */
+    static boolean notmodus() {
+        java.io.File[] l = new java.io.File(System.getProperty("tuxling.usb", "/sys/bus/usb/devices")).listFiles();
+        if (l == null) return false;
+        for (java.io.File d : l)
+            if (usbWert(d, "idVendor").equals("05c6") && List.of("9008", "900e").contains(usbWert(d, "idProduct"))) return true;
+        return false;
+    }
+
+    private static String usbWert(java.io.File d, String n) {
+        try {
+            return java.nio.file.Files.readString(d.toPath().resolve(n)).trim();
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
     /** Serial numbers of all devices in fastboot mode ("fastboot devices" only lists, it talks to no device). */
     public static List<String> geraete(String programm) throws IOException {
         Lauf l = lauf(List.of(programm, "devices"), 30, null);

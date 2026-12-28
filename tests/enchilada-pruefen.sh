@@ -532,6 +532,9 @@ if TEIL == "slots":
 
 if TEIL == "gui":
     # ---- graphical assistant (needs Xvfb): installation on the stock table and again with kept data
+    usb = os.path.join(W, "usb"); os.makedirs(os.path.join(usb, "1-6"))
+    def edl(vendor, product):
+        return ["write:%s/1-6/idVendor=%s" % (usb, vendor), "write:%s/1-6/idProduct=%s" % (usb, product)]
     def gui(name, tel, vars_, steps, releases="http://127.0.0.1:1/"):
         log = os.path.join(W, name + ".fb"); open(log, "w").close()
         zf = os.path.join(W, name + ".zustand"); open(zf, "w").write("lk\n")
@@ -540,7 +543,7 @@ if TEIL == "gui":
                    FAKE_FB_PORT=str(tel.port), FAKE_FB_BOOT_HOOK=tel.hook)
         home = os.path.join(W, "gui-home")
         p_ = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x1000x24", "java", "-Dtuxling.second=50", "-Duser.home=" + home,
-                               "-Dtuxling.releases=" + releases, "-cp", JAR + ":" + os.path.join(W, "klicker"),
+                               "-Dtuxling.releases=" + releases, "-Dtuxling.usb=" + usb, "-cp", JAR + ":" + os.path.join(W, "klicker"),
                                "tuxling.installer.pruef.Klicker", FAKE] + steps, env=env, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True)
         out = p_.communicate(timeout=400)[0]
@@ -573,8 +576,9 @@ if TEIL == "gui":
             "click:I understand", "click:OnePlus 6", "click:Next", "see:tuxling 20260101.0000", "state:off", "click:Next",
             "see:No phone in fastboot mode found", "see:Volume up + Power", "calm:No phone in fastboot mode found", "click:Back", "see:tuxling 20260101.0000",
             "click:Next", "see:No phone in fastboot mode found", "calm:No phone in fastboot mode found",
-            shot("ohne-telefon"), "state:lk", "see:It reads both slots", "calm:It reads both slots"])
-        check("gui: no phone: the page stays calm and finds it once it is connected", rc == 0 and lk_schreib(fb) == [], out)
+            shot("ohne-telefon")] + edl("05c6", "9008") + ["see:emergency mode of Qualcomm", "calm:emergency mode of Qualcomm", shot("edl")]
+            + edl("2a70", "4ee7") + ["see:No phone in fastboot mode found"] + edl("05c6", "9008") + ["see:emergency mode of Qualcomm", "state:lk", "see:It reads both slots", "calm:It reads both slots"])
+        check("gui: no phone: calm page, emergency mode recognised, found once in fastboot", rc == 0 and lk_schreib(fb) == [], out)
         shutil.rmtree(os.path.join(W, "gui-home/.config"))
         rc, out, fb = gui("gui-gesperrt", t, lk_vars(aktiv="a").replace("unlocked:yes", "unlocked:no"), [
             "click:I understand", "see:Which phone", shot("modell"), "click:OnePlus 6", "click:Next", "see:tuxling 20260101.0000",

@@ -662,10 +662,22 @@ public final class Gui {
             SwingUtilities.invokeLater(this::sucheLeise);
             return;
         }
+        if (telefone.isEmpty() && notmodus) {
+            p.add(hinweis("fehler", "<b>The phone is in the emergency mode of Qualcomm (EDL). It is not broken.</b> The display stays black"
+                    + " and it does not react to a short press of the power button. This happens when volume keys are held while the cable is"
+                    + " connected and the phone is off.<ol><li><b>Unplug the USB cable.</b></li><li>Hold <b>Volume up + Power</b>, up to 30"
+                    + " seconds, until \u201cFastboot Mode\u201d appears. Do not touch Volume down.</li><li>Connect the cable again.</li></ol>"
+                    + "If Android starts instead: switch the phone off without the cable and hold the keys again."));
+            statusZeile(p);
+            return;
+        }
         if (telefone.isEmpty()) {
             p.add(hinweis("fehler", "<b>No phone in fastboot mode found.</b> A phone that runs Android or tuxling is not found.<ol>"
-                    + "<li>Connect the phone by USB.</li><li>Switch it off.</li><li>Hold <b>" + (op6() ? "Volume up + Power" : "Volume down + Power")
-                    + "</b> until the bootloader" + (op6() ? " (\u201cFastboot Mode\u201d)" : "") + " appears.</li></ol>"
+                    + (op6() ? "<li><b>Unplug the USB cable</b> (with it the phone can end up in an emergency mode with a black display).</li>"
+                    + "<li>Switch the phone off.</li><li>Hold <b>Volume up + Power</b> until the bootloader (\u201cFastboot Mode\u201d) appears."
+                    + " Do not touch Volume down.</li><li>Connect the USB cable.</li></ol>"
+                    : "<li>Connect the phone by USB.</li><li>Switch it off.</li><li>Hold <b>Volume down + Power</b> until the bootloader"
+                    + " appears.</li></ol>")
                     + "The installer keeps searching and goes on by itself as soon as the phone is there."
                     + (suchFehler == null ? "" : "<br><br><b>" + esc(suchFehler) + "</b>")));
             statusZeile(p);
@@ -805,12 +817,13 @@ public final class Gui {
         if (JOptionPane.showOptionDialog(f, "<html><div style='width:480px'><p><b>Unlocking erases all data in Android.</b></p><br>"
                 + "<p>\u201cOEM unlocking\u201d must be on in Android: Settings, About phone, tap the build number 7 times; then System,"
                 + " Developer options, OEM unlocking.</p><br><p>The phone asks on its display: select with the volume keys, confirm with"
-                + " the power button. It then erases its data and restarts; back to the bootloader with Volume up + Power.</p></div></html>",
+                + " the power button. It then erases its data and restarts."
+                + " Back to the bootloader: unplug the cable, switch it off, hold Volume up + Power, connect the cable.</p></div></html>",
                 "Unlock the bootloader", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, k, k[1]) != 0) return;
         String ser = geraet.serial();
         hintergrund("Unlock", () -> Enchilada.entsperre(new Fastboot(a.fastboot, ser, meldung())), l -> {
             JOptionPane.showMessageDialog(f, "Now confirm on the phone (volume keys, then the power button).\nWhen it has restarted, bring it"
-                    + " back into the bootloader and search again.");
+                    + " back into the bootloader: unplug the cable, switch it off, hold Volume up + Power, connect the cable.");
             geraet = null;
             telefone = new ArrayList<>();
             gesucht = false;
@@ -1391,6 +1404,7 @@ public final class Gui {
 
     private boolean suchtLeise;
     private boolean gesucht;               // the first search on this page is over: "no phone found" is a result
+    private boolean notmodus;              // OnePlus 6: connected in the emergency mode instead of fastboot
     private String suchFehler;             // why the search in the background fails (fastboot missing), null = it works
 
     /** Called by a timer: while the connection page shows no phone, look for one; the page is drawn again only when something changed. */
@@ -1407,11 +1421,13 @@ public final class Gui {
             }
             List<String> g = l;
             String x = fehler;
+            boolean nm = l.isEmpty() && op6() && Fastboot.notmodus();
             SwingUtilities.invokeLater(() -> {
                 suchtLeise = false;
                 if (s != 2 || !telefone.isEmpty() || laeuft) return;
                 if (!g.isEmpty()) gefunden(g);
-                else if (!gesucht || !java.util.Objects.equals(x, suchFehler)) {
+                else if (!gesucht || nm != notmodus || !java.util.Objects.equals(x, suchFehler)) {
+                    notmodus = nm;
                     gesucht = true;
                     suchFehler = x;
                     zeige();

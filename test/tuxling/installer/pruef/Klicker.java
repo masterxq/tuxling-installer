@@ -24,6 +24,7 @@ import javax.swing.text.JTextComponent;
  *   absent:TEXT    the text must not be visible now
  *   spin:N         set the first number field
  *   state:TEXT     state of the fake bootloader (file $FAKE_FB_ZUSTAND: off, lk, image)
+ *   write:FILE=TEXT  write a file
  *   calm:TEXT      the text stays in the same component for 4 s: the page is not drawn again and again
  *   shot:FILE      picture of the front window
  * Needs a display (Xvfb). Exit code 1 with the visible texts when a step does not succeed within 60 s.
@@ -122,6 +123,11 @@ public final class Klicker {
             String art = args[i].substring(0, args[i].indexOf(':')), wert = args[i].substring(art.length() + 1);
             if (art.equals("state")) {
                 java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("FAKE_FB_ZUSTAND")), wert + "\n");
+                continue;
+            }
+            if (art.equals("write")) {
+                String[] w = wert.split("=", 2);
+                java.nio.file.Files.writeString(java.nio.file.Path.of(w[0]), w[1] + "\n");
                 continue;
             }
             if (art.equals("calm")) {
