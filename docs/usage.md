@@ -101,9 +101,8 @@ The phone updates itself right after the installation, with this PC as the only 
   address of the PC on the USB network, a random token, `apt upgrade` yes or no (`--no-upgrade`), the chosen apps
   (`--apps`) and the own packages with their sha256 (`--debs`).
 - After the restart the phone brings up its USB network; the PC gets its address there by DHCP like on any USB
-  network device (NetworkManager), the installer changes nothing in the network setup of the PC. On the Moto G60s
-  the addresses follow from the serial number (the same derivation as on the phone), on the OnePlus 6 the PC address
-  is the one in 10.66.0.0/24.
+  network device (NetworkManager), the installer changes nothing in the network setup of the PC. The addresses
+  follow from the serial number (the same derivation as on the phone).
 - The installer waits for that address (`--update-wait`, default 600 s) and then offers on port 48011, bound to that
   address only, an HTTP proxy for the phone: `CONNECT` only to port 443, plain `GET`/`HEAD` only to port 80, nothing
   else. Besides the proxy it answers `/tuxling/hello`, `/tuxling/status` and `/tuxling/debs/<file>`, each only with
@@ -187,16 +186,24 @@ failed, 5 not confirmed, 6 the phone reports an error.
 ## OnePlus 6 (`--model enchilada`)
 ```sh
 $J --model enchilada check                       # abl: unlocked, product, slots with slot-unbootable/-successful/-retry-count
-$J --model enchilada install --installer-image boot-<n>-installer-enchilada.img \
-   --boot boot-<n>-enchilada.img --rootfs mobian-rootfs-<n>.tar.gz --android-gib 7 --yes   # stock phone
-$J --model enchilada install --installer-image ... --boot ... --rootfs ...              # again, data stay
-$J --model enchilada repair --installer-image ... --boot ...                            # dtbo_a and boot_a only
-$J --model enchilada backup --backup ~/backup                                           # root file system as tar.gz
+$J --model enchilada unlock                      # the phone asks on its display and erases userdata
+$J --model enchilada install --tuxling latest --android-gib 7 --yes   # stock phone
+$J --model enchilada install --tuxling latest                         # again, data stay
+$J --model enchilada repair --tuxling latest                          # dtbo_a and boot_a only
+$J --model enchilada backup --tuxling latest --backup ~/backup        # root file system as tar.gz
+$J --model enchilada back-to-android --slot b    # after a stop; --erase-userdata if the table was changed
 ```
+Instead of `--tuxling` the single files: `--installer-image`, `--boot`, `--rootfs`.
+
 tuxling always lives on slot a, slot b (Android) is never written. Before the first write the installer checks the
 model in the installer image (abl: `androidboot.project_codename=enchilada`, `project_name=17819`; `getvar product`
 is `sdm845` on the 6T as well). The installer image starts from memory (`fastboot boot`); slot a is made active
 first if it is not. No stock data and no calibrations.
+- What lies on the slots is read in the installer image, before anything is written; abl cannot tell it. The boot
+  image decides which system starts: an Android system next to a Linux boot image is a remainder. Android counts as
+  complete when its boot image is undamaged (checksum in the header or the verified-boot footer, recomputed) and
+  boot, system and vendor are of the same build. When the only complete Android is on slot a, the run stops before
+  the first write; `--replace-android` goes on.
 - Stock table (userdata up to the end, abl knows no partition `linux`): `--android-gib N` (or `--no-android`) is
   required. After the new table abl clears userdata and the installer image starts again.
 - Default: keep the user data (`/home`, `/root`, SSH host keys, networks, Bluetooth, vigil); `--clean` creates the
@@ -207,12 +214,10 @@ first if it is not. No stock data and no calibrations.
 - Firmware is not written; the comparison of a against b is only reported. `--copy-firmware` (b to a, only the
   partitions that differ, with a confirmation) exists only when abl reports slot a as not bootable.
 - `dtbo_a` is emptied when it holds Android overlays. The update after the first start works as above.
-- The graphical assistant does not know the OnePlus 6 yet.
 
 ## Graphical assistant
-Without arguments. On the first start it shows the risks and goes on only after "I understand". Pages: mode (new
-installation or repair, the tuxling package; expert options: the three single files; every file checked when it is
-chosen), model, connect the phone (check, what lies on the slots with the progress of the checksums, proposal with
+Without arguments. On the first start it shows the risks and goes on only after "I understand". Pages: model, mode
+(new installation or repair, the tuxling package, checked when it is chosen), connect the phone (check, what lies on the slots with the progress of the checksums, proposal with
 the preselected target slot, stock data: from the phone or the stock package, required right there when the phone
 has no supported Android; confirmation before `boot_<slot>` is written; status line while the installer image is
 written and started), then in the installer image: content and backup of the device-specific partitions, stock data
@@ -220,8 +225,11 @@ written and started), then in the installer image: content and backup of the dev
 equivalent command, installation with steps, update progress and log. A stop shows the state report with Retry, Back
 to Android and Back to the bootloader. From the start of the installer image on, "Cancel" leads back to the
 bootloader. Paths of the last
-run are filled in at the next start (`~/.config/tuxling-installer/last-used.properties`, only paths, slot and the
-confirmation of the risks).
+run are filled in at the next start (`~/.config/tuxling-installer/last-used.properties`, only paths, slot, model and
+the confirmation of the risks).
+
+OnePlus 6: slot a is fixed, there is no page for stock data. The content page shows both slots, whether to keep the
+data of an installed tuxling, and the backup of its root file system. Until the summary nothing is written.
 
 ## Maintenance
 - `--lp`, `--lp-get PART FILE`, `--ext4-list PART PATH`, `--ext4-get PART PATH TARGET` (with `--stock`): look at

@@ -136,14 +136,14 @@ USB 18d1:d00d, serial number of the phone, same streams and `oem inhalt`/`lesen`
 tuxling always lives on slot a, in the partition `linux` behind userdata; slot b is never written. No stock data.
 
 ## 6. tuxling package
-One zip file per version, `tuxling-lisbon-<version>.zip`, built by `build/tuxling-paket.sh` of the tuxling repository.
+One zip file per version, `tuxling-<model>-<version>.zip`, built by `build/image.sh` of the repository tuxling-image.
 Entries stored without compression (zip64 allowed), any order:
 
 | Entry | Content |
 |---|---|
 | `tuxling-package.json` | manifest, below |
 | `installer.img` | installer image (section 3) |
-| `boot.img` | boot image with header v2 for `boot_<s>` |
+| `boot.img` | boot image for `boot_<s>` (header v2, on the OnePlus 6 v0) |
 | `rootfs.tar.gz` | root file system archive for the stream `rootfs` |
 
 ```json
