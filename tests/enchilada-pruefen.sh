@@ -24,7 +24,8 @@ S=$TUXLING/rootfs/devices/lisbon/initramfs
 [ -d "$I" ] || { echo "ERROR: $I missing (TUXLING=<tuxling repo with the enchilada installer>)"; exit 2; }
 [ -f "$JAR" ] || ./build.sh
 rm -rf "$W"
-mkdir -p "$W/bin"
+mkdir -p "$W/bin" "$W/klicker"
+javac -encoding UTF-8 -cp "$JAR" -d "$W/klicker" test/tuxling/installer/pruef/Klicker.java
 gcc -O2 -Wall -Wextra -Werror -pthread -o "$W/bin/lisbon-fastboot" "$S/src/lisbon-fastboot.c"
 gcc -O2 -Wall -Wextra -Werror -o "$W/bin/enchilada-gpt" "$I/src/enchilada-gpt.c"
 cp "$I/enchilada-installer-oem" "$I/enchilada-einspielen" "$TUXLING/rootfs/devices/lisbon/installer/lisbon-schreiben" \
@@ -387,5 +388,60 @@ rc, out, fb = lauf("pruefen", t, "lk", lk_vars(), ["check"])
 check("check: slots with the state of abl", rc == 0 and "a bootable, not successful, tries 0" in out
       and "b bootable, successful, tries 7" in out, out)
 t.stop()
+
+# ---- graphical assistant (needs Xvfb): installation on the stock table and again with kept data
+def gui(name, tel, vars_, steps):
+    log = os.path.join(W, name + ".fb"); open(log, "w").close()
+    zf = os.path.join(W, name + ".zustand"); open(zf, "w").write("lk\n")
+    vf = os.path.join(W, name + ".vars"); open(vf, "w").write(vars_)
+    env = dict(os.environ, FAKE_FB_LOG=log, FAKE_FB_ZUSTAND=zf, FAKE_FB_VARS=vf, FAKE_FB_SERIAL=SER,
+               FAKE_FB_PORT=str(tel.port), FAKE_FB_BOOT_HOOK=tel.hook)
+    home = os.path.join(W, "gui-home")
+    p_ = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x1000x24", "java", "-Duser.home=" + home,
+                           "-Dtuxling.releases=http://127.0.0.1:1/", "-cp", JAR + ":" + os.path.join(W, "klicker"),
+                           "tuxling.installer.pruef.Klicker", FAKE] + steps, env=env, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True)
+    out = p_.communicate(timeout=400)[0]
+    open(os.path.join(W, name + ".log"), "w").write(out)
+    return p_.returncode, out, open(log).read()
+
+if shutil.which("xvfb-run"):
+    def shot(n):
+        return "shot:" + os.path.join(W, "gui-%s.png" % n)
+    home = os.path.join(W, "gui-home", "tuxling-installer", "images")
+    os.makedirs(home)
+    shutil.copy(os.path.join(W, "tuxling-enchilada-20260101.0000.zip"), home)
+    t = Telefon("tel-gui")
+    slot_b = {p: sha(f) for p, f in t.devs.items() if p.endswith("_b")}
+    rc, out, fb = gui("gui-gesperrt", t, lk_vars(aktiv="a").replace("unlocked:yes", "unlocked:no"), [
+        "click:I understand", "see:Which phone", shot("modell"), "click:OnePlus 6", "click:Next", "see:tuxling 20260101.0000",
+        shot("modus"), "click:Next", "see:bootloader locked", shot("gesperrt"), "click:Unlock", "see:OEM unlocking", "click:Cancel"])
+    check("gui: locked bootloader: unlock offered, nothing written", rc == 0 and lk_schreib(fb) == [], out)
+    rc, out, fb = gui("gui-neu", t, lk_vars(aktiv="a"), [
+        "see:Which phone", "click:Next", "see:tuxling 20260101.0000", "click:Next", "see:Slot a is the active slot", shot("verbinden"),
+        "click:Start the installer image", "see:not installed", "absent:Stock data", shot("inhalt"), "click:Next",
+        "see:Split of the storage", "spin:9", shot("partitionen"), "click:Next", "see:Weiler", "click:Update the system",
+        "click:Next", "see:Phone name", shot("einstellungen"), "click:Next", "see:userdata (Android) 9 GiB", shot("zusammenfassung"),
+        "click:Understood", "click:Install", "see:Written. The phone starts", shot("lauf")])
+    g = t.zeigen()
+    check("gui: installation on the stock table with 9 GiB for Android", rc == 0 and g.get("layout") == "linux"
+          and 9 << 30 <= int(g.get("userdata_bytes", 0)) < (9 << 30) + M
+          and lk_schreib(fb) == [B_INST, "ERASE userdata", B_INST], out + str(lk_schreib(fb)))
+    check("gui: boot_a, dtbo_a and root file system written, slot b unchanged",
+          sha(t.devs["boot_a"], os.path.getsize(boot)) == sha(boot) and open(t.devs["dtbo_a"], "rb").read() == bytes(M)
+          and os.path.exists(os.path.join(t.mp, "neu.bin")) and {p: sha(f) for p, f in t.devs.items() if p.endswith("_b")} == slot_b)
+    os.makedirs(os.path.join(t.mp, "home/mobian"), exist_ok=True)
+    open(os.path.join(t.mp, "home/mobian/datei"), "w").write("nutzer\n")
+    gpt1 = t.zeigen()
+    rc, out, fb = gui("gui-wieder", t, lk_vars(aktiv="b", linux=True), [
+        "click:Next", "click:Next", "see:Slot a becomes the active slot", "click:Start the installer image", "see:Keep my data",
+        shot("inhalt-alt"), "click:Next", "see:The split stays", "click:Next", "see:Weiler", "click:Next", "see:Phone name", "click:Next",
+        "see:user data stays", "click:Understood", "click:Install", "see:Written. The phone starts"])
+    check("gui: again: data kept, table unchanged, backup made", rc == 0 and t.zeigen() == gpt1
+          and open(os.path.join(t.mp, "home/mobian/datei")).read() == "nutzer\n"
+          and any(f.startswith("rootfs-") for f in os.listdir(os.path.join(W, "gui-home/tuxling-installer/backup"))), out)
+    t.stop()
+else:
+    print("  graphical assistant: skipped (xvfb-run missing)")
 sys.exit(0 if ok else 1)
 PYEOF

@@ -16,6 +16,12 @@ public final class Lage {
     public String slot, android, androidFassung;
     /** Where the phone is after the stop, as far as known: bootloader, installer image, tuxling. */
     public String modus = "bootloader";
+    /** OnePlus 6: the installer image runs from memory, boot_<s> is written only at the end. */
+    public boolean ausRam;
+    /** OnePlus 6: the partition table is new, but userdata still holds the cut file system of the old size. */
+    public boolean userdataAlt;
+    /** OnePlus 6: slot that was active in the bootloader before the first change, null if not seen. */
+    public String vorher;
 
     public synchronized void schritt(String titel, String zustand) { schritte.put(titel, zustand); }
 
@@ -24,10 +30,12 @@ public final class Lage {
     synchronized boolean begonnen(String titel) { return schritte.containsKey(titel); }
 
     /** What a step writes (null: writes nothing). */
-    static String schreibt(String titel, String s) {
+    static String schreibt(String titel, String s, boolean ausRam) {
         return switch (titel) {
-            case "Start the installer image" -> "boot_" + s + " (installer image), slot " + s + " active";
+            case "Start the installer image" -> ausRam ? null : "boot_" + s + " (installer image), slot " + s + " active";
             case "Write the firmware" -> "firmware of slot " + s + " (" + String.join(", ", ohneLk()) + ")";
+            case Enchilada.S_FIRMWARE -> "firmware of slot " + s + " (copy of the other slot)";
+            case Enchilada.S_DTBO -> "dtbo_" + s + " (emptied)";
             case "Partition table" -> "partition table (size of userdata)";
             case "Stock data to vendor_boot" -> "vendor_boot_" + s + " (stock data)";
             case "Transfer the root file system" -> "root file system";
@@ -51,7 +59,7 @@ public final class Lage {
         List<String> geschrieben = new ArrayList<>(), nicht = new ArrayList<>();
         String abgebrochen = null;
         for (String t : alleSchritte) {
-            String w = schreibt(t, s);
+            String w = schreibt(t, s, ausRam);
             if (w == null || w.equals("restart")) continue;
             if (fertig(t)) geschrieben.add(w);
             else if ("running".equals(schritte.get(t))) abgebrochen = w;
@@ -66,15 +74,27 @@ public final class Lage {
             if (abgebrochen != null) l.add("Interrupted (partly written): " + abgebrochen + ".");
             if (!nicht.isEmpty()) l.add("Not written: " + String.join("; ", nicht) + ".");
         }
-        boolean gpt = fertig("Partition table"), gptGeloescht = fertig("Restart");
+        boolean gpt = fertig("Partition table") || userdataAlt, gptGeloescht = ausRam ? !userdataAlt : fertig("Restart");
         if (slot != null)
             l.add("Untouched: slot " + o + (androidFassung != null ? " (Android " + androidFassung + ")" : "")
                     + (gpt ? "" : " and the Android data (userdata)") + "; nothing of slot " + o + " is ever written.");
+        if (slot != null && ausRam && !slotGeaendert() && s.equals(vorher))
+            l.add("boot_" + s + " still holds what was there before (Android if it was on slot " + s + ").");
         if (gpt && !gptGeloescht)
             l.add("The size of userdata was changed: Android starts only after userdata and metadata are erased (Back to Android"
                     + " does that, all Android data is lost anyway).");
         l.add("Recommendation: " + empfehlung(e, nichts, s, o));
         return l;
+    }
+
+    /** OnePlus 6: something of the own slot was written (from then on an Android there is gone). */
+    synchronized boolean slotGeaendert() {
+        return begonnen(Enchilada.S_FIRMWARE) || begonnen(Enchilada.S_DTBO) || begonnen("Write the boot image");
+    }
+
+    /** Android starts only after userdata and metadata were erased. */
+    public synchronized boolean loeschenNoetig() {
+        return ausRam ? userdataAlt : fertig("Partition table") && !fertig("Restart");
     }
 
     private String empfehlung(Throwable e, boolean nichts, String s, String o) {

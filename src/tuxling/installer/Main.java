@@ -28,7 +28,8 @@ public final class Main {
                                       (checksums), the proposal for the target slot and the stock data; the chosen
                                       files
               unlock-data             unlock data of the bootloader for the unlock page of Motorola
-              unlock KEY              unlock the bootloader (erases userdata, needs --yes or a confirmation)
+              unlock KEY              unlock the bootloader (erases userdata, needs --yes or a confirmation);
+                                      OnePlus 6: without KEY, the phone asks on its display
               content                 content of both slots (the installer image must run)
               backup                  back up partitions of the target slot to the PC (--backup)
               install                 new installation
@@ -311,7 +312,7 @@ public final class Main {
                 return !g.userspace() && !Ablauf.pruefeBootloader(g, a.modell).isEmpty() ? Ablauf.PRUEFUNG : dateiFehler ? Ablauf.AUFRUF : 0;
             }
             case "back-to-android", "back-to-bootloader" -> {
-                if (Enchilada.ist(a)) throw new IllegalArgumentException(befehl + " only for lisbon");
+                if (Enchilada.ist(a)) Enchilada.beginne(a);
                 Meldung m = mitDatei(log, a);
                 Fastboot fb = new Fastboot(a.fastboot, Ablauf.serial(a), m);
                 if (befehl.equals("back-to-android")) Ablauf.zuAndroid(fb, a, m);
@@ -325,13 +326,15 @@ public final class Main {
                 return 0;
             }
             case "unlock" -> {
-                if (frei.size() != 1) throw new IllegalArgumentException("unlock KEY");
+                boolean op6 = Enchilada.ist(a);
+                if (op6 ? !frei.isEmpty() : frei.size() != 1) throw new IllegalArgumentException(op6 ? "unlock (no key on the OnePlus 6)" : "unlock KEY");
                 Fastboot fb = new Fastboot(a.fastboot, Ablauf.serial(a), log);
                 if (fb.istUserspace()) throw new Ablauf.Abbruch(Ablauf.AUFRUF, "only in the bootloader");
                 if (!a.ja && !frage(List.of("Unlock the bootloader of " + fb.serial),
                         List.of("Unlocking resets the phone: all data in Android (userdata) is erased")))
                     throw new Ablauf.Abbruch(Ablauf.NICHT_BESTAETIGT, "not confirmed");
-                for (String z : fb.pruefe(120, false, "oem", "unlock", frei.get(0))) aus.println(z);
+                for (String z : op6 ? Enchilada.entsperre(fb) : fb.pruefe(120, false, "oem", "unlock", frei.get(0))) aus.println(z);
+                if (op6) aus.println("Confirm on the phone: volume keys to select, power button to continue. It erases userdata and restarts.");
                 return 0;
             }
             case "install", "repair" -> {
@@ -339,14 +342,15 @@ public final class Main {
                 try {
                     Ablauf.lauf(a, m, Main::frage, Ablauf.Schritte.KEINE);
                 } catch (IOException | RuntimeException x) {
-                    if (Enchilada.ist(a) || x instanceof Ablauf.Abbruch ab && ab.code == Ablauf.NICHT_BESTAETIGT) throw x;
+                    if (x instanceof Ablauf.Abbruch ab && ab.code == Ablauf.NICHT_BESTAETIGT) throw x;
                     List<String> titel = Ablauf.schritte(a);
                     if (a.json) aus.println(Json.schreibe(a.lage.json(titel, x)).replace("\n", " "));
                     else for (String z : a.lage.bericht(titel, x)) m.info(z);
                     if (!a.json) {
                         m.info("Retry: the same command again. Back to Android: " + PROGRAMM + " back-to-android --phone "
-                                + (a.telefon != null ? a.telefon : "<serial>") + (a.lage.fertig("Partition table") && !a.lage.fertig("Restart") ? " --erase-userdata" : "")
-                                + ". Back to the bootloader: " + PROGRAMM + " back-to-bootloader.");
+                                + (a.telefon != null ? a.telefon : "<serial>") + (Enchilada.ist(a) ? " --model enchilada --slot " + Enchilada.androidSlot(a.lage) : "")
+                                + (a.lage.loeschenNoetig() ? " --erase-userdata" : "")
+                                + ". Back to the bootloader: " + PROGRAMM + " back-to-bootloader" + (Enchilada.ist(a) ? " --model enchilada" : "") + ".");
                     }
                     throw x;
                 }

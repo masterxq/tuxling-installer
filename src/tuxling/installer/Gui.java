@@ -60,7 +60,7 @@ public final class Gui {
             TEXT = new Color(0x23272E), GRAU = new Color(0x6B7380), LINIE = new Color(0xDDE6EE), FLAECHE = new Color(0xF5F7F9),
             OK = new Color(0x2E7D4F), WARN = new Color(0x9A5B00), WARN_HELL = new Color(0xFFF3DC), FEHLER = new Color(0xB3261E),
             FEHLER_HELL = new Color(0xFCE4E2), INFO_HELL = new Color(0xEEF3F8);
-    static final String[] TITEL = {"Mode", "Model", "Connect the phone", "Phone content", "Stock data", "Partitions",
+    static final String[] TITEL = {"Model", "Mode", "Connect the phone", "Phone content", "Stock data", "Partitions",
             "Packages", "Settings", "Summary", "Installation"};
 
     private final JFrame f = new JFrame("tuxling-installer");
@@ -89,11 +89,7 @@ public final class Gui {
 
     private Gui() {
         zuletzt = new LinkedHashMap<>(Zuletzt.laden(Zuletzt.datei()));
-        tuxPfad = pfad("tuxling");
-        if (tuxPfad != null && !Files.isRegularFile(tuxPfad)) tuxPfad = null;
-        eigeneDatei = tuxPfad != null && !tuxPfad.toAbsolutePath().startsWith(Bezug.ordner(a.arbeit).toAbsolutePath());
-        a.tuxling = tuxPfad;
-        ladeAusgaben();
+        waehleModell(Enchilada.MODELL.equals(zuletzt.get("modell")) ? Enchilada.MODELL : "lisbon");
         if (zuletzt.containsKey("stock")) a.stock = zuletzt.get("stock");
         if (!a.stock.equals("phone") && !a.stock.isEmpty()) zuletzt.put("stockdatei", a.stock);
         a.kalibrierungen = pfad("kalibrierungen");
@@ -105,34 +101,75 @@ public final class Gui {
         if (ssh != null) a.sshSchluessel = ssh.toString();
     }
 
+    private boolean op6() { return Enchilada.ist(a); }
+
+    /** Key of the last choices for the package; every model has its own. */
+    private String schluessel(String k) { return op6() ? k + "-" + a.modell : k; }
+
+    /** The model decides about packages, releases, pages and apps: everything read for the other one is dropped. */
+    private void waehleModell(String modell) {
+        a.modell = modell;
+        a.slot = op6() ? Enchilada.SLOT : null;
+        a.androidGib = null;
+        a.ohneAndroid = false;
+        a.sauber = false;
+        geraet = null;
+        bootloader = null;
+        erkennung = null;
+        imImage = false;
+        aktivVorher = null;
+        appWahl.clear();
+        schrittMarken.clear();
+        ausgaben = null;
+        wunsch = null;
+        ladeText = null;
+        tuxPfad = pfad(schluessel("tuxling"));
+        if (tuxPfad != null && !Files.isRegularFile(tuxPfad)) tuxPfad = null;
+        eigeneDatei = tuxPfad != null && !tuxPfad.toAbsolutePath().startsWith(Bezug.ordner(a.arbeit).toAbsolutePath());
+        a.tuxling = tuxPfad;
+        ladeAusgaben();
+    }
+
+    private Geraet bootloader;             // OnePlus 6: state read in the bootloader (slots), null = started in the image
     private Path tuxPfad;
     private boolean eigeneDatei;           // a file of the user instead of a release
     private List<Bezug.Ausgabe> ausgaben;  // releases, null = not asked yet or not reachable
     private String ausgabenFehler, ladeText;
     private boolean ausgabenLaeuft, ladeLaeuft;
 
-    /** Asks for the release list in the background (page 1 shows it when it arrives). */
+    /** Asks for the release list in the background (the mode page shows it when it arrives). */
     private void ladeAusgaben() {
         ausgabenLaeuft = true;
         ausgabenFehler = null;
+        String modell = a.modell;
         Thread t = new Thread(() -> {
             List<Bezug.Ausgabe> l = null;
             String fehler = null;
             try {
-                l = Bezug.liste(a.modell, a.arbeit);
+                l = Bezug.liste(modell, a.arbeit);
             } catch (IOException | RuntimeException e) {
                 fehler = e.getMessage();
             }
             List<Bezug.Ausgabe> liste = l;
             String f2 = fehler;
             SwingUtilities.invokeLater(() -> {
+                if (!modell.equals(a.modell)) return;
                 ausgaben = liste;
                 ausgabenFehler = f2;
                 ausgabenLaeuft = false;
                 // without a choice so far: the newest release if it is downloaded already
                 if (!eigeneDatei && tuxPfad == null && liste != null && !liste.isEmpty() && liste.get(0).lokal() != null)
                     tuxPfad = liste.get(0).lokal();
-                if (s == 0) zeige();
+                // no release list: the newest package downloaded earlier, the same one the list shows first
+                if (!eigeneDatei && tuxPfad == null && liste == null) {
+                    try {
+                        List<Path> da = Bezug.vorhanden(modell, a.arbeit);
+                        if (!da.isEmpty()) tuxPfad = da.get(0);
+                    } catch (IOException e) {
+                        // nothing chosen
+                    }
+                }
+                if (s == 1) zeige();
             });
         }, "releases");
         t.setDaemon(true);
@@ -178,7 +215,7 @@ public final class Gui {
                 ladeText = f2 == null ? null : "Download failed: " + f2;
                 if (pfad != null) { tuxPfad = pfad; eigeneDatei = false; }
                 ladeAusgaben();
-                if (s == 0) zeige();
+                if (s == 1) zeige();
             });
         }, "download");
         t.setDaemon(true);
@@ -187,7 +224,7 @@ public final class Gui {
 
     private JLabel ladeMarke;
 
-    /** Checks of the files of page 1 (no error = Next possible). */
+    /** Checks of the files of the mode page (no error = Next possible). */
     private List<Dateien.Befund> dateiBefunde() {
         a.tuxling = tuxPfad;
         List<Dateien.Befund> l = new ArrayList<>();
@@ -313,7 +350,7 @@ public final class Gui {
 
     /** Pages that belong to this mode. */
     private boolean aktiv(int i) {
-        return a.neu() || (i != 5 && i != 6 && i != 7);
+        return !(op6() && i == 4) && (a.neu() || (i != 5 && i != 6 && i != 7));
     }
 
     private void geh(int r) {
@@ -326,6 +363,7 @@ public final class Gui {
 
     private void zeige() {
         nav.removeAll();
+        int nr = 0;
         for (int i = 0; i < TITEL.length; i++) {
             if (!aktiv(i)) continue;
             if (i == 3) {
@@ -335,7 +373,8 @@ public final class Gui {
                 tr.setBorder(BorderFactory.createEmptyBorder(12, 18, 6, 18));
                 nav.add(tr);
             }
-            JLabel l = new JLabel((i < s ? "✓  " : (i + 1) + "  ") + TITEL[i]);
+            JLabel l = new JLabel((i < s ? "✓  " : ++nr + "  ") + TITEL[i]);
+            if (i < s) nr++;
             l.setBorder(BorderFactory.createEmptyBorder(7, 18, 7, 18));
             l.setForeground(i <= s ? TEXT : GRAU);
             if (i == s) l.setFont(l.getFont().deriveFont(Font.BOLD));
@@ -347,12 +386,12 @@ public final class Gui {
         seite.removeAll();
         JPanel p = senkrecht();
         switch (s) {
-            case 0 -> modusSeite(p);
-            case 1 -> modellSeite(p);
-            case 2 -> verbindenSeite(p);
-            case 3 -> inhaltSeite(p);
+            case 0 -> modellSeite(p);
+            case 1 -> modusSeite(p);
+            case 2 -> { if (op6()) verbindenOp6(p); else verbindenSeite(p); }
+            case 3 -> { if (op6()) inhaltOp6(p); else inhaltSeite(p); }
             case 4 -> stockSeite(p);
-            case 5 -> partSeite(p);
+            case 5 -> { if (op6()) partOp6(p); else partSeite(p); }
             case 6 -> paketSeite(p);
             case 7 -> einstSeite(p);
             case 8 -> zusSeite(p);
@@ -373,9 +412,10 @@ public final class Gui {
         if (s == 2) {
             w = imImage ? "Next" : "Start the installer image";
             d = !laeuft && geraet != null && (imImage || (Ablauf.pruefeBootloader(geraet, a.modell).isEmpty() && a.slot != null
-                    && stockGueltig()));
+                    && (op6() ? !Enchilada.slotUnstartbar(geraet, Enchilada.SLOT) : stockGueltig())));
         }
-        if (s == 0) d = dateiBefunde().stream().noneMatch(Dateien.Befund::fehler);
+        if (s == 0) d = !ladeLaeuft;
+        if (s == 1) d = dateiBefunde().stream().noneMatch(Dateien.Befund::fehler);
         if (s == 4) d = !laeuft && !firmwareFehler && stockGueltig();
         if (s == 8) { w = a.neu() ? "Install" : "Repair"; d = verstanden != null && verstanden.isSelected(); }
         if (s == 9) { w = fertig ? "Close" : "Running …"; d = fertig || !laeuft && !fertig; }
@@ -388,8 +428,8 @@ public final class Gui {
 
     private void weiter() {
         if (s == 9) { if (fertig) f.dispose(); return; }
-        if (s == 0 || s == 4) merke();
-        if (s == 2 && !imImage) { if (bestaetigeBoot()) starteImage(); return; }
+        if (s == 1 || s == 4) merke();
+        if (s == 2 && !imImage) { if (op6() || bestaetigeBoot()) starteImage(); return; }
         if (s == 2 && imImage) { pruefeImage(); return; }
         if (s == 7 && !einstellungenGueltig()) return;
         if (s == 8) { s = 9; zeige(); installiere(); return; }
@@ -398,10 +438,11 @@ public final class Gui {
 
     private void merke() {
         Map<String, String> m = new LinkedHashMap<>(zuletzt);
-        if (tuxPfad != null) m.put("tuxling", tuxPfad.toString());
-        else m.remove("tuxling");
+        m.put("modell", a.modell);
+        if (tuxPfad != null) m.put(schluessel("tuxling"), tuxPfad.toString());
+        else m.remove(schluessel("tuxling"));
         m.remove("installer"); m.remove("boot"); m.remove("rootfs");
-        m.put("stock", a.stock);
+        if (!op6()) m.put("stock", a.stock);
         if (a.kalibrierungen != null) m.put("kalibrierungen", a.kalibrierungen.toString());
         if (a.firmware != null) m.put("firmware", a.firmware.toString());
         else m.remove("firmware");
@@ -415,7 +456,7 @@ public final class Gui {
     }
 
     private void abbrechen() {
-        if (JOptionPane.showConfirmDialog(f, "Back to the bootloader? boot_" + a.slot + " keeps the installer image."
+        if (JOptionPane.showConfirmDialog(f, "Back to the bootloader? " + (op6() ? "Nothing was written." : "boot_" + a.slot + " keeps the installer image.")
                 + (aktivVorher != null && !aktivVorher.equals(a.slot) ? "\nThen slot " + aktivVorher + " becomes active again:\nfastboot -s "
                 + geraet.serial() + " --set-active=" + aktivVorher : ""), "Cancel", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
         hintergrund("Restart into the bootloader", () -> {
@@ -432,25 +473,18 @@ public final class Gui {
     // ------------------------------------------------------------------------------------------------------------
 
     private void modusSeite(JPanel p) {
-        JPanel w = new JPanel(new BorderLayout(20, 0));
-        w.setOpaque(false);
-        w.add(new JLabel(new Logo(96)), BorderLayout.WEST);
-        JPanel t = senkrecht();
-        t.add(abstand(18));
-        t.add(ueberschrift("Welcome to tuxling"));
-        t.add(unter("Linux for your phone. Later updates of tuxling run on the phone through its package manager."));
-        w.add(t, BorderLayout.CENTER);
-        p.add(w);
-        p.add(abstand(14));
+        p.add(ueberschrift("Mode"));
         p.add(fett("What do you want to do?"));
         ButtonGroup g = new ButtonGroup();
-        p.add(wahl(g, a.neu(), "New installation", "Install tuxling on one slot. Android on the other slot can stay.",
+        p.add(wahl(g, a.neu(), "New installation", op6() ? "Install tuxling on slot a. Android on slot b can stay."
+                : "Install tuxling on one slot. Android on the other slot can stay.",
                 () -> a.befehl = "install"));
-        p.add(wahl(g, !a.neu(), "Repair", "Write boot image, firmware and stock data again. Apps, settings and data stay.",
+        p.add(wahl(g, !a.neu(), "Repair", op6() ? "Write the boot image again. Apps, settings and data stay."
+                : "Write boot image, firmware and stock data again. Apps, settings and data stay.",
                 () -> a.befehl = "repair"));
         p.add(abstand(10));
         JPanel k = karte("tuxling");
-        k.add(grau(umbruch("One package per tuxling version (tuxling-lisbon-<version>.zip) with the installer image, the boot image"
+        k.add(grau(umbruch("One package per tuxling version (tuxling-" + a.modell + "-<version>.zip) with the installer image, the boot image"
                 + " and the root file system and their checksums. Later updates come through the package manager of the phone,"
                 + " so any release is a good start.")));
         paketWahl(k);
@@ -494,7 +528,7 @@ public final class Gui {
             if (x == null) return;
             eigeneDatei = x.eigene();
             wunsch = x.ausgabe() != null ? x.ausgabe().fassung() : null;
-            tuxPfad = x.eigene() ? pfad("eigen") : x.datei();
+            tuxPfad = x.eigene() ? pfad(schluessel("eigen")) : x.datei();
             ladeText = null;
             zeige();
         });
@@ -511,7 +545,7 @@ public final class Gui {
             k.add(z);
         }
         if (gewaehlt.eigene()) {
-            k.add(dateiZeile("tuxling package", tuxPfad, false, x -> { tuxPfad = x; if (x != null) zuletzt.put("eigen", x.toString()); zeige(); }));
+            k.add(dateiZeile("tuxling package", tuxPfad, false, x -> { tuxPfad = x; if (x != null) zuletzt.put(schluessel("eigen"), x.toString()); zeige(); }));
         } else if (gewaehlt.datei() == null && gewaehlt.ausgabe() != null) {
             Bezug.Ausgabe x = gewaehlt.ausgabe();
             JPanel z = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 2));
@@ -600,24 +634,32 @@ public final class Gui {
     }
 
     private void modellSeite(JPanel p) {
-        p.add(ueberschrift("Phone model"));
-        p.add(unter("Which phone do you install on?"));
+        JPanel w = new JPanel(new BorderLayout(20, 0));
+        w.setOpaque(false);
+        w.add(new JLabel(new Logo(96)), BorderLayout.WEST);
+        JPanel t = senkrecht();
+        t.add(abstand(18));
+        t.add(ueberschrift("Welcome to tuxling"));
+        t.add(unter("Linux for your phone. Later updates of tuxling run on the phone through its package manager."));
+        w.add(t, BorderLayout.CENTER);
+        p.add(w);
+        p.add(abstand(14));
+        p.add(fett("Which phone do you install on?"));
         ButtonGroup g = new ButtonGroup();
-        p.add(wahl(g, true, "Motorola Moto G60s", "codename lisbon · XT2133", () -> a.modell = "lisbon"));
-        JComponent op = wahl(g, false, "OnePlus 6", "codename enchilada · command line only (--model enchilada)", null);
-        sperre(op);
-        p.add(op);
+        JComponent l = wahl(g, !op6(), "Motorola Moto G60s", "codename lisbon \u00b7 XT2133", () -> { waehleModell("lisbon"); zeige(); });
+        JComponent o = wahl(g, op6(), "OnePlus 6", "codename enchilada \u00b7 A6000, A6003", () -> { waehleModell(Enchilada.MODELL); zeige(); });
+        if (ladeLaeuft) { sperre(l); sperre(o); }
+        p.add(l);
+        p.add(o);
     }
 
-    private void verbindenSeite(JPanel p) {
-        p.add(ueberschrift("Connect the phone"));
-        p.add(unter("Switch the phone off, then hold Volume down + Power until the bootloader appears. Connect it by USB."));
+    private void telefonListe(JPanel p) {
         JPanel k = karte("Phones found");
         if (telefone.isEmpty()) k.add(grau("No phone in fastboot mode found."));
         ButtonGroup g = new ButtonGroup();
         for (String t : telefone) {
             JRadioButton r = new JRadioButton(t + (geraet != null && geraet.serial().equals(t)
-                    ? "   " + (imImage ? "installer image" : "bootloader (lk)") : ""), geraet != null && geraet.serial().equals(t));
+                    ? "   " + (imImage ? "installer image" : "bootloader") : ""), geraet != null && geraet.serial().equals(t));
             r.setOpaque(false);
             r.addActionListener(e -> lies(t));
             g.add(r);
@@ -629,6 +671,12 @@ public final class Gui {
         p.add(k);
         if (telefone.isEmpty() && !laeuft) SwingUtilities.invokeLater(this::suche);
         statusZeile(p);
+    }
+
+    private void verbindenSeite(JPanel p) {
+        p.add(ueberschrift("Connect the phone"));
+        p.add(unter("Switch the phone off, then hold Volume down + Power until the bootloader appears. Connect it by USB."));
+        telefonListe(p);
         if (geraet == null) return;
         if (imImage) {
             p.add(hinweis("info", "The installer image runs already (slot " + a.slot + ", " + geraet.inhalt().getOrDefault("installer", "?")
@@ -698,6 +746,156 @@ public final class Gui {
         if (a.slot != null)
             p.add(hinweis("warn", "\u201cStart the installer image\u201d writes boot_" + a.slot + " (after a confirmation) and the phone"
                     + " starts it. Android on slot " + Ablauf.anderer(a.slot) + " stays untouched."));
+    }
+
+    // ---- pages of the OnePlus 6 ----
+
+    private void verbindenOp6(JPanel p) {
+        p.add(ueberschrift("Connect the phone"));
+        p.add(unter("Switch the phone off, then hold Volume up + Power until the bootloader (\u201cFastboot Mode\u201d) appears."
+                + " Connect it by USB."));
+        telefonListe(p);
+        if (geraet == null) return;
+        if (imImage) {
+            p.add(hinweis("info", "The installer image runs already (" + esc(geraet.inhalt().getOrDefault("installer", "?"))
+                    + "). Next checks that it is the chosen one (another one is replaced) and reads the content of the phone."));
+            return;
+        }
+        List<String> ab = Ablauf.pruefeBootloader(geraet, a.modell);
+        JPanel c = karte("Check");
+        for (String x : ab) c.add(rot("\u2717 " + x));
+        c.add(pruefZeile("Model", geraet.var("product") + " (OnePlus 6 or 6T, the installer image checks it)",
+                Enchilada.PRODUKTE.contains(geraet.var("product"))));
+        JPanel bl = zeile();
+        bl.add(pruefMarke("Bootloader", geraet.entsperrt() ? "unlocked" : "locked", geraet.entsperrt()));
+        if (!geraet.entsperrt()) {
+            JButton e = new JButton("Unlock …");
+            e.addActionListener(x -> entsperreOp6());
+            bl.add(e);
+        }
+        c.add(bl);
+        c.add(pruefZeile("Battery", geraet.akku() + " (the installer image checks the level)", true));
+        for (String sl : new String[] {"a", "b"})
+            c.add(pruefZeile("Slot " + sl + (sl.equals(geraet.aktiverSlot()) ? " (active)" : ""), Enchilada.slotText(geraet, sl),
+                    !Enchilada.slotUnstartbar(geraet, sl)));
+        p.add(c);
+        if (!ab.isEmpty()) return;
+        if (Enchilada.slotUnstartbar(geraet, Enchilada.SLOT)) {
+            p.add(hinweis("fehler", "<b>The bootloader reports slot a as not bootable.</b> tuxling needs the firmware of slot a. The"
+                    + " command line can copy it from slot b: --model enchilada install --copy-firmware."));
+            return;
+        }
+        p.add(hinweis("info", "<b>tuxling always goes to slot a, slot b is never written.</b> \u201cStart the installer image\u201d"
+                + " starts it from memory and writes no partition." + (geraet.aktiverSlot().equals(Enchilada.SLOT) ? ""
+                : " Slot a becomes the active slot; Cancel makes slot " + geraet.aktiverSlot() + " active again.")));
+        if (geraet.aktiverSlot().equals(Enchilada.SLOT)) p.add(hinweis("warn", androidAufA(geraet)));
+    }
+
+    /** Slot a is active: the system there is replaced; what that means for Android. */
+    static String androidAufA(Geraet g) {
+        return "<b>Slot a is the active slot.</b> If Android runs there now, the installation replaces it. Slot b then holds the"
+                + " Android from before its last system update; " + (g.var("slot-successful:_b").equalsIgnoreCase("yes")
+                ? "the bootloader has marked it as started successfully, so it should start with empty storage."
+                : "the bootloader has <b>not</b> marked it as started successfully: Android may not start any more afterwards.");
+    }
+
+    private void entsperreOp6() {
+        Object[] k = {"Unlock", "Cancel"};
+        if (JOptionPane.showOptionDialog(f, "<html><div style='width:480px'><p><b>Unlocking erases all data in Android.</b></p><br>"
+                + "<p>\u201cOEM unlocking\u201d must be on in Android: Settings, About phone, tap the build number 7 times; then System,"
+                + " Developer options, OEM unlocking.</p><br><p>The phone asks on its display: select with the volume keys, confirm with"
+                + " the power button. It then erases its data and restarts; back to the bootloader with Volume up + Power.</p></div></html>",
+                "Unlock the bootloader", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, k, k[1]) != 0) return;
+        String ser = geraet.serial();
+        hintergrund("Unlock", () -> Enchilada.entsperre(new Fastboot(a.fastboot, ser, meldung())), l -> {
+            JOptionPane.showMessageDialog(f, "Now confirm on the phone (volume keys, then the power button).\nWhen it has restarted, bring it"
+                    + " back into the bootloader and search again.");
+            geraet = null;
+            telefone = new ArrayList<>();
+            zeige();
+        });
+    }
+
+    private boolean altesRootfs() {
+        String v = geraet.inhalt().getOrDefault("rootfs.version", "");
+        return !v.isEmpty() && !v.equals("empty") && !v.equals("no-filesystem");
+    }
+
+    private void inhaltOp6(JPanel p) {
+        p.add(ueberschrift("Content of the phone"));
+        p.add(unter("The installer image runs from memory. Nothing has been written so far."));
+        Map<String, String> in = geraet.inhalt();
+        JPanel k = karte("Phone");
+        k.add(grau("Partition table: " + switch (in.getOrDefault("gpt.layout", "?")) {
+            case "stock" -> "original (userdata up to the end, no room for tuxling yet)";
+            case "linux" -> "with a partition for tuxling";
+            default -> "not known to the installer";
+        }));
+        k.add(grau("Android storage (userdata): " + Teilung.gib(zahl(in.get("gpt.userdata_bytes")))));
+        long b = zahl(in.get("rootfs.bytes"));
+        k.add(grau("tuxling: " + (altesRootfs() ? in.get("rootfs.version") + " \u00b7 kernel " + in.getOrDefault("rootfs.kernel", "-")
+                + (b > 0 ? " \u00b7 " + Hilfe.groesse(b) + ", " + zahl(in.get("rootfs.used")) * 100 / b + " % used" : "") : "not installed")));
+        if (in.containsKey("battery.percent")) k.add(grau("Battery: " + in.get("battery.percent") + " %"));
+        p.add(k);
+        if (!a.neu() || !altesRootfs()) return;
+        JPanel d = karte("Data of the installed system");
+        ButtonGroup g = new ButtonGroup();
+        d.add(wahl(g, !a.sauber, "Keep my data", "/home, /root, networks and Bluetooth devices stay; the system is replaced.",
+                () -> { a.sauber = false; a.androidGib = null; a.ohneAndroid = false; zeige(); }));
+        d.add(wahl(g, a.sauber, "Start from scratch", "New file system, everything in tuxling is erased.", () -> { a.sauber = true; zeige(); }));
+        p.add(d);
+        JPanel sk = karte("Backup before writing (recommended)");
+        sicherungOp6.setOpaque(false);
+        sk.add(sicherungOp6);
+        if (a.sicherung == null) a.sicherung = pfad("sicherung") != null ? pfad("sicherung") : a.arbeit.resolve("backup");
+        sk.add(dateiZeile("Target folder", a.sicherung, true, x -> a.sicherung = x));
+        p.add(sk);
+    }
+
+    private final JCheckBox sicherungOp6 = new JCheckBox("Whole file system of tuxling as tar.gz", true);
+
+    private void partOp6(JPanel p) {
+        Map<String, String> in = geraet.inhalt();
+        boolean stock = !"linux".equals(in.get("gpt.layout"));
+        long max = zahl(in.get("gpt.max_userdata_bytes")), ist = zahl(in.get("gpt.userdata_bytes"));
+        int gib = Math.max(1, Math.min(100, (int) (max >> 30)));
+        p.add(ueberschrift("Partitions"));
+        p.add(unter("Split of the storage between Android and tuxling. Now: Android " + Teilung.gib(ist) + "."));
+        // a new split moves the partition of tuxling: only with a new file system
+        boolean fest = !stock && altesRootfs() && !a.sauber;
+        if (stock && a.userdataBytes() < 0) a.androidGib = Math.min(7, gib);
+        JCheckBox aendern = new JCheckBox("Change the split", a.userdataBytes() >= 0);
+        JCheckBox behalten = new JCheckBox("Keep Android", !a.ohneAndroid);
+        JSpinner sp = new JSpinner(new SpinnerNumberModel(Math.max(1, Math.min(gib, a.androidGib != null ? a.androidGib
+                : (int) (ist >> 30))), 1, gib, 1));
+        aendern.setOpaque(false);
+        behalten.setOpaque(false);
+        if (!stock) p.add(aendern);
+        p.add(behalten);
+        JPanel z = zeile();
+        z.add(new JLabel("Storage for Android (GiB)  "));
+        z.add(sp);
+        p.add(z);
+        Teilung t = new Teilung();
+        p.add(t);
+        Runnable neu = () -> {
+            boolean an = !fest && (stock || aendern.isSelected());
+            a.ohneAndroid = an && !behalten.isSelected();
+            a.androidGib = an && behalten.isSelected() ? (Integer) sp.getValue() : null;
+            if (an && !stock) a.sauber = true;
+            aendern.setEnabled(!fest);
+            behalten.setEnabled(an);
+            sp.setEnabled(an && behalten.isSelected());
+            t.setze(a.userdataBytes() >= 0 ? a.userdataBytes() : ist, max + Enchilada.MIN_LINUX);
+        };
+        behalten.addActionListener(e -> neu.run());
+        aendern.addActionListener(e -> neu.run());
+        sp.addChangeListener(e -> neu.run());
+        neu.run();
+        if (fest) p.add(hinweis("info", "The split stays because your data is kept. To change it, choose \u201cStart from scratch\u201d on the"
+                + " page before."));
+        else p.add(hinweis("warn", "A new split erases the storage of Android (userdata): Android starts like new afterwards."
+                + (stock ? "" : " tuxling gets a new file system as well.")));
     }
 
     /** Status line and progress bar of the actions in the background (recognition, start of the installer image). */
@@ -984,11 +1182,17 @@ public final class Gui {
             for (Apps.App x : apps.apps())
                 if (a.pakete.contains(x.paket()))
                     for (String k : x.komponenten()) if (!a.komponenten.contains(k)) a.komponenten.add(k);
-        a.sicherungPartitionen = new LinkedHashSet<>();
-        if (sicherungGeraet.isSelected()) a.sicherungPartitionen.add(Auftrag.GERAET);
-        a.sicherungRootfs = sicherungRootfs.isSelected();
-        if (a.sicherungPartitionen.isEmpty() && !a.sicherungRootfs) a.sicherung = null;
-        else if (a.sicherung == null) a.sicherung = pfad("sicherung") != null ? pfad("sicherung") : a.arbeit.resolve("backup");
+        a.sicherungPartitionen = op6() ? null : new LinkedHashSet<>();
+        if (op6()) {
+            a.sicherungRootfs = false;
+            a.ohneSicherung = a.neu() && (!altesRootfs() || !sicherungOp6.isSelected());
+            if (a.ohneSicherung || !a.neu()) a.sicherung = null;
+        } else {
+            if (sicherungGeraet.isSelected()) a.sicherungPartitionen.add(Auftrag.GERAET);
+            a.sicherungRootfs = sicherungRootfs.isSelected();
+            if (a.sicherungPartitionen.isEmpty() && !a.sicherungRootfs) a.sicherung = null;
+            else if (a.sicherung == null) a.sicherung = pfad("sicherung") != null ? pfad("sicherung") : a.arbeit.resolve("backup");
+        }
         a.pinDatei = a.pin != null ? Path.of("-") : null;
         a.telefon = geraet.serial();
         p.add(ueberschrift("Summary"));
@@ -997,7 +1201,7 @@ public final class Gui {
         for (String z : Ablauf.plan(a, a.slot)) k.add(new JLabel("• " + z));
         p.add(k);
         StringBuilder w = new StringBuilder("<b>Please note:</b><ul>");
-        for (String z : Ablauf.warnungen(a, a.slot)) w.append("<li>").append(z).append("</li>");
+        for (String z : op6() ? Enchilada.warnungen(a, bootloader) : Ablauf.warnungen(a, a.slot)) w.append("<li>").append(z).append("</li>");
         p.add(hinweis("fehler", w + "</ul>"));
         verstanden = new JCheckBox("Understood, " + (a.neu() ? "install" : "repair"));
         verstanden.setOpaque(false);
@@ -1113,12 +1317,12 @@ public final class Gui {
             else if (s == 2 && !imImage) starteImage();
             else pruefeImage();
         } else if (r == 1 && ser != null) {
-            boolean loeschen = a.lage.fertig("Partition table") && !a.lage.fertig("Restart");
+            boolean loeschen = a.lage.loeschenNoetig();
             if (loeschen && JOptionPane.showConfirmDialog(f, "The size of userdata was changed. Android starts only after userdata and"
                     + " metadata are erased: all Android data is lost.\nErase and start Android?", "Back to Android",
                     JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) return;
             a.userdataLoeschen = loeschen;
-            String android = a.lage.android;
+            String android = op6() ? Enchilada.androidSlot(a.lage) : a.lage.android;
             hintergrund("Back to Android", () -> {
                 Auftrag z = zielAuftrag(android);
                 return Ablauf.zuAndroid(new Fastboot(a.fastboot, ser, meldung()), z, meldung());
@@ -1160,7 +1364,43 @@ public final class Gui {
         });
     }
 
+    /** OnePlus 6: only the state of the bootloader or the content from the installer image. */
+    private void liesOp6(String serial) {
+        hintergrund("Read the phone", () -> Enchilada.geraet(new Fastboot(a.fastboot, serial, meldung()), a.arbeit, meldung()), g -> {
+            geraet = g;
+            imImage = g.userspace();
+            if (!imImage) {
+                bootloader = g;
+                aktivVorher = g.aktiverSlot();
+            }
+            zeige();
+        });
+    }
+
+    /** OnePlus 6: starts the installer image from memory or replaces another one that runs already. */
+    private void starteOp6() {
+        Enchilada.beginne(a);
+        if (bootloader != null && a.lage.vorher == null) a.lage.vorher = bootloader.aktiverSlot();
+        hintergrund("Start the installer image", () -> {
+            Fastboot fb = new Fastboot(a.fastboot, geraet.serial(), meldung());
+            a.tuxling = tuxPfad;
+            Dateien.Teile t = Dateien.teile(a, meldung());
+            Geraet jetzt = Enchilada.geraet(fb, a.arbeit, meldung());
+            if (jetzt.userspace()) Enchilada.ersetzeAnderesImage(fb, jetzt, t.installer(), a, meldung());
+            else Enchilada.starteInstallerImage(fb, jetzt, t.installer(), a, meldung());
+            Geraet g = Enchilada.geraet(fb, a.arbeit, meldung());
+            Enchilada.pruefeModell(g.inhalt());
+            return g;
+        }, g -> {
+            geraet = g;
+            imImage = true;
+            s = 3;
+            zeige();
+        }, null, this::abbruch);
+    }
+
     private void lies(String serial) {
+        if (op6()) { liesOp6(serial); return; }
         erkennung = null;
         erkennungLaeuft = true;
         hintergrund("Read the phone", () -> {
@@ -1206,6 +1446,7 @@ public final class Gui {
     private static String esc(String t) { return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); }
 
     private void starteImage() {
+        if (op6()) { starteOp6(); return; }
         a.lage.slot = a.slot;
         a.lage.android = Ablauf.anderer(a.slot);
         Erkennung.SlotInhalt o = erkennung == null ? null : erkennung.slot(Ablauf.anderer(a.slot));
@@ -1233,6 +1474,7 @@ public final class Gui {
 
     /** Installer image running: replace it if it is not the chosen one, read the content again, then page 4. */
     private void pruefeImage() {
+        if (op6()) { starteOp6(); return; }
         hintergrund("Check the installer image", () -> {
             Fastboot fb = new Fastboot(a.fastboot, geraet.serial(), meldung());
             a.tuxling = tuxPfad;

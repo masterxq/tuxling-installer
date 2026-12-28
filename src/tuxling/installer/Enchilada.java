@@ -39,6 +39,9 @@ final class Enchilada {
     /** Battery level below which nothing is written. */
     static final int MIN_AKKU = 25;
 
+    /** Titles of the steps only the OnePlus 6 has. */
+    static final String S_FIRMWARE = "Firmware b -> a", S_DTBO = "Empty dtbo_a";
+
     private Enchilada() { }
 
     static boolean ist(Auftrag a) { return MODELL.equals(a.modell); }
@@ -116,7 +119,7 @@ final class Enchilada {
     static List<String> pruefeBootloader(Geraet g) {
         List<String> ab = new ArrayList<>();
         if (!PRODUKTE.contains(g.var("product"))) ab.add("model is " + g.var("product") + ", expected " + String.join(" or ", PRODUKTE));
-        if (!g.entsperrt()) ab.add("bootloader locked (fastboot flashing unlock, erases userdata)");
+        if (!g.entsperrt()) ab.add("bootloader locked (command unlock; erases userdata)");
         if (!g.var("slot-count").equals("2")) ab.add("slot-count is " + g.var("slot-count") + ", expected 2");
         if (Ablauf.anderer(g.aktiverSlot()) == null) ab.add("active slot unknown (current-slot " + g.var("current-slot") + ")");
         return ab;
@@ -141,13 +144,13 @@ final class Enchilada {
         l.add("Start the installer image");
         l.add("Check");
         if (a.neu() && !a.ohneSicherung) l.add("Backup of the root file system");
-        if (a.firmwareKopieren) l.add("Firmware b -> a");
+        if (a.firmwareKopieren) l.add(S_FIRMWARE);
         if (a.neu()) {
             l.add("Partition table");
             l.add("Transfer the root file system");
             if (Ablauf.hatEinstellungen(a)) l.add("Settings");
         }
-        l.add("Empty dtbo_a");
+        l.add(S_DTBO);
         l.add("Write the boot image");
         l.add("Restart");
         if (Aktualisierung.noetig(a)) l.add("Update through this PC");
@@ -190,14 +193,22 @@ final class Enchilada {
     // run
     // ---------------------------------------------------------------------------------------------------------------
 
-    static void lauf(Auftrag a, Meldung log, Ablauf.Rueckfrage r, Ablauf.Schritte st) throws IOException {
+    static void lauf(Auftrag a, Meldung log, Ablauf.Rueckfrage r, Ablauf.Schritte anzeige) throws IOException {
+        List<String> titel = schritte(a);
+        Ablauf.Schritte st = (n, z) -> {
+            if (n < titel.size()) a.lage.schritt(titel.get(n), z);
+            anzeige.schritt(n, z);
+        };
+        beginne(a);
         pruefeDateien(a);
         String serial = Ablauf.serial(a);
         Fastboot fb = new Fastboot(a.fastboot, serial, log);
         log.info("Phone " + serial + " (OnePlus 6), tuxling-installer " + Ablauf.version());
         Geraet g = geraet(fb, a.arbeit, log);
         for (String x : beschreibung(g)) log.info(x);
+        a.lage.modus = g.userspace() ? "installer image" : "bootloader";
         if (!g.userspace()) {
+            if (a.lage.vorher == null) a.lage.vorher = g.aktiverSlot();
             List<String> ab = pruefeBootloader(g);
             if (!ab.isEmpty()) throw new Ablauf.Abbruch(Ablauf.PRUEFUNG, "check failed: " + String.join("; ", ab));
             if (slotUnstartbar(g, SLOT) && !a.firmwareKopieren)
@@ -230,6 +241,46 @@ final class Enchilada {
         installiereImImage(a, teile, new Telefon(fb, a.arbeit.resolve("uebertragung"), log), log, r, st, nr);
     }
 
+    /** Fixed values of the state report. */
+    static void beginne(Auftrag a) {
+        a.lage.ausRam = true;
+        a.lage.slot = SLOT;
+        a.lage.android = "b";
+    }
+
+    /**
+     * The slot to go back to Android: the one that was active before the run as long as nothing of slot a was
+     * written, afterwards slot b.
+     */
+    static String androidSlot(Lage l) { return l.vorher != null && !l.slotGeaendert() ? l.vorher : "b"; }
+
+    /**
+     * Asks the bootloader to unlock: it accepts only with "OEM unlocking" enabled in the developer options of Android
+     * and asks on the display of the phone (volume keys, power button); the phone then erases userdata and restarts.
+     */
+    static List<String> entsperre(Fastboot fb) throws IOException {
+        try {
+            return fb.pruefe(120, false, "flashing", "unlock");
+        } catch (Fastboot.Abgelehnt e) {
+            throw new Ablauf.Abbruch(Ablauf.TELEFON, "the bootloader refuses to unlock: " + e.getMessage()
+                    + " (Android: Settings, About phone, tap the build number 7 times; then System, Developer options, OEM unlocking)");
+        }
+    }
+
+    /**
+     * An installer image that runs already but is not the chosen one is replaced by a restart into the bootloader and
+     * a start from memory; writes nothing. Returns whether it was replaced.
+     */
+    static boolean ersetzeAnderesImage(Fastboot fb, Geraet g, Path image, Auftrag a, Meldung log) throws IOException {
+        String s = g.var("current-slot"), laeuft = g.inhalt().getOrDefault("installer", "");
+        String gewaehlt = image == null ? "" : Dateien.installerFassung(image);
+        if (image == null || s.equals(SLOT) && (gewaehlt.isEmpty() || gewaehlt.equals(laeuft))) return false;
+        log.info("the phone runs the installer image " + (laeuft.isEmpty() ? "unknown" : laeuft) + " on slot " + s
+                + ", chosen is " + gewaehlt + " on slot a: it is replaced");
+        starteInstallerImage(fb, Ablauf.zumBootloader(fb, a, log), image, a, log);
+        return true;
+    }
+
     /** In the bootloader: slot a active (only if it is not), installer image from RAM, wait for it. */
     static void starteInstallerImage(Fastboot fb, Geraet g, Path image, Auftrag a, Meldung log) throws IOException {
         if (image == null) throw new Ablauf.Abbruch(Ablauf.AUFRUF, "--installer-image missing (the phone is in the bootloader)");
@@ -251,11 +302,13 @@ final class Enchilada {
     }
 
     static void bootUndWarte(Fastboot fb, Path image, Auftrag a, Meldung log) throws IOException {
+        log.status("Starting the installer image from memory …", 0, 0);
         log.info("start the installer image (fastboot boot " + image.getFileName() + ", boot_a stays unchanged)");
         fb.pruefe(300, true, "boot", image.toString());
         Ablauf.pause(5);
         log.info("waiting for the installer image (at most " + a.warteSekunden + " s)");
-        fb.warte(true, a.warteSekunden);
+        fb.warte(true, a.warteSekunden, "Waiting for the installer image to start (usually 15 to 30 s)", log);
+        a.lage.modus = "installer image";
     }
 
     /**
@@ -349,14 +402,16 @@ final class Enchilada {
                 }
                 st.schritt(nr++, "ok");
             }
-            boolean loeschen = false;
             if (a.neu()) {
                 // ---- partition table, file system
                 st.schritt(nr, "running");
                 if (userdata >= 0) {
                     log.info("partition table: userdata " + Hilfe.groesse(userdata) + ", the rest linux");
+                    a.lage.userdataAlt = true;
                     for (String z : t.fb.oem(300, "gpt", Long.toString(userdata))) log.info("  " + z);
-                    loeschen = true;
+                }
+                // a.lage.userdataAlt without a new size: an earlier attempt of this order stopped before the erase
+                if (a.lage.userdataAlt) {
                     // abl reads the new table only after a restart; userdata (old file system, now cut) is erased
                     // there, then the installer image starts again and sees the partition linux
                     log.info("bootloader: erase userdata (new size), then start the installer image again");
@@ -364,11 +419,11 @@ final class Enchilada {
                     Ablauf.pause(5);
                     t.fb.warte(false, a.warteSekunden);
                     loescheUserdata(t.fb, log);
-                    loeschen = false;
+                    a.lage.userdataAlt = false;
                     Geraet g = geraet(t.fb, a.arbeit, log);
                     starteInstallerImage(t.fb, g, teile.installer(), a, log);
                     inhalt = t.inhalt();
-                    if (!passt(Long.parseLong(inhalt.getOrDefault("gpt.userdata_bytes", "-1")), userdata) || !"linux".equals(inhalt.get("gpt.layout")))
+                    if (userdata >= 0 && !passt(Long.parseLong(inhalt.getOrDefault("gpt.userdata_bytes", "-1")), userdata) || !"linux".equals(inhalt.get("gpt.layout")))
                         throw new Ablauf.Abbruch(Ablauf.TELEFON, "partition table after the restart: " + inhalt.get("gpt.layout") + ", userdata "
                                 + inhalt.get("gpt.userdata_bytes") + " bytes instead of " + userdata);
                 }
@@ -409,9 +464,9 @@ final class Enchilada {
             } catch (IOException e) {
                 log.warnung("log of the phone not fetched: " + e.getMessage());
             }
-            if (loeschen) throw new IllegalStateException("userdata not erased");
             t.fb.reboot();
             st.schritt(nr++, "ok");
+            a.lage.modus = "tuxling";
             log.info("Written. The phone starts tuxling on slot a; the first start fetches the firmware (droid-juicer) and restarts once.");
             if (Aktualisierung.noetig(a)) {
                 st.schritt(nr, "running");

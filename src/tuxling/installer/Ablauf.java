@@ -209,6 +209,7 @@ public final class Ablauf {
 
     /** Plan text for the confirmation. */
     public static List<String> plan(Auftrag a, String slot) {
+        if (Enchilada.ist(a)) return Enchilada.plan(a);
         List<String> p = new ArrayList<>();
         String s = slot != null ? slot : "<slot>";
         p.add((a.neu() ? "Installation" : "Repair") + " on slot " + s + " (Android on slot " + (slot != null ? anderer(slot) : "<other>") + " stays)");
@@ -834,7 +835,7 @@ public final class Ablauf {
             fb.warte(false, a.warteSekunden, "Waiting for the bootloader", log);
         }
         a.lage.modus = "bootloader";
-        Geraet g = geraet(fb, a.arbeit, log);
+        Geraet g = Enchilada.ist(a) ? Enchilada.geraet(fb, a.arbeit, log) : geraet(fb, a.arbeit, log);
         log.status("The phone is in the bootloader", 2, 2);
         return g;
     }
@@ -849,6 +850,8 @@ public final class Ablauf {
         List<String> ab = pruefeBootloader(g, a.modell);
         if (!ab.isEmpty()) throw new Abbruch(PRUEFUNG, "check failed: " + String.join("; ", ab));
         String android = a.slot;
+        if (android == null && Enchilada.ist(a))
+            throw new Abbruch(AUFRUF, "OnePlus 6: give the Android slot with --slot a|b (active now: " + g.aktiverSlot() + ")");
         if (android == null) {
             Erkennung.Ergebnis e = erkenne(fb, g, a, log);
             android = e == null ? null : e.empfehlung().androidSlot();
@@ -858,8 +861,11 @@ public final class Ablauf {
         }
         if (a.userdataLoeschen) {
             log.status("Erasing metadata and userdata (Android starts like new) …", 1, 3);
-            fb.erase("metadata");
-            fb.erase("userdata");
+            if (Enchilada.ist(a)) Enchilada.loescheUserdata(fb, log);
+            else {
+                fb.erase("metadata");
+                fb.erase("userdata");
+            }
         }
         if (!android.equals(g.aktiverSlot())) {
             log.status("Making slot " + android + " active …", 2, 3);
