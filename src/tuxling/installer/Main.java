@@ -385,7 +385,8 @@ public final class Main {
                             throw new Ablauf.Abbruch(Ablauf.NICHT_BESTAETIGT, "not confirmed");
                         Enchilada.starteInstallerImage(fb, g, Dateien.teile(a, m).installer(), a, m);
                     }
-                    Enchilada.sichereRootfs(a, new Telefon(fb, a.arbeit.resolve("uebertragung"), m), m);
+                    Telefon t = new Telefon(fb, a.arbeit.resolve("uebertragung"), m);
+                    Enchilada.sichere(a, t, Enchilada.hatRootfs(t.inhalt()), m);
                     m.info("The installer image keeps running (back: fastboot -s " + fb.serial + " reboot-bootloader)");
                     return 0;
                 }

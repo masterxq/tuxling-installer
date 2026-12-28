@@ -143,7 +143,7 @@ final class Enchilada {
         List<String> l = new ArrayList<>();
         l.add("Start the installer image");
         l.add("Check");
-        if (a.neu() && !a.ohneSicherung) l.add("Backup of the root file system");
+        if (a.neu()) l.add("Backup");
         if (a.firmwareKopieren) l.add(S_FIRMWARE);
         if (a.neu()) {
             l.add("Partition table");
@@ -170,6 +170,7 @@ final class Enchilada {
             else p.add("Partitions: unchanged (the partition linux must exist)");
             p.add("Root file system: " + (a.tuxling != null ? "from " + a.tuxling.getFileName() : a.rootfs.getFileName()) + (a.sauber ? ", new file system (everything in linux erased)"
                     : ", user data stays (/home, /root, SSH host keys, networks, Bluetooth, vigil)"));
+            p.add("before: backup of the calibration and radio data of this phone to " + sicherungsOrdner(a));
             if (!a.ohneSicherung) p.add("before: backup of the old root file system as tar.gz to " + sicherungsOrdner(a));
             p.addAll(Ablauf.planUpdate(a));
         }
@@ -188,6 +189,13 @@ final class Enchilada {
         w.add("Android: turn off automatic system updates, an update writes to slot a and overwrites tuxling");
         return w;
     }
+
+    /**
+     * Data of this one phone (sensor and WiFi calibration, IMEI and radio data, serial data of OnePlus): in no stock
+     * package. The installer writes none of them; the copy is for the case that the storage gets damaged.
+     */
+    static final List<String> GERAETEDATEN = List.of("persist", "modemst1", "modemst2", "fsg", "fsc", "devinfo", "config", "frp",
+            "param", "misc", "oem_dycnvbk", "oem_stanvbk", "sec", "ssd", "keystore", "cdt");
 
     static Path sicherungsOrdner(Auftrag a) { return a.sicherung != null ? a.sicherung : a.arbeit.resolve("backups"); }
 
@@ -382,14 +390,10 @@ final class Enchilada {
             String einstellungen = a.neu() && Ablauf.hatEinstellungen(a) ? Ablauf.einstellungen(a, t.fb.serial, debs) : null;
             st.schritt(nr++, "ok");
 
-            // ---- backup of the old root file system
-            if (a.neu() && !a.ohneSicherung) {
+            // ---- backup: device data always, the old root file system unless --no-backup
+            if (a.neu()) {
                 st.schritt(nr, "running");
-                String stand = inhalt.getOrDefault("rootfs.version", "");
-                if (stand.isEmpty() || stand.equals("empty") || stand.equals("no-filesystem"))
-                    log.info("no old root file system, no backup");
-                else
-                    sichereRootfs(a, t, log);
+                sichere(a, t, !a.ohneSicherung && hatRootfs(inhalt), log);
                 st.schritt(nr++, "ok");
             }
             // ---- firmware b -> a (only with --firmware-kopieren, slot a not bootable)
@@ -500,16 +504,32 @@ final class Enchilada {
         }
     }
 
+    /** Is a root file system in the partition linux? (oem inhalt) */
+    static boolean hatRootfs(Map<String, String> inhalt) {
+        return !List.of("", "empty", "no-filesystem").contains(inhalt.getOrDefault("rootfs.version", ""));
+    }
+
     /**
-     * The whole root file system of the partition linux as tar.gz, kept once per content as rootfs-<sha256>.tar.gz in
-     * the backup folder; the folder of the run holds only SHA256SUMS with the reference (../<file>).
+     * Backup into <backup>/<serial>/: GERAETEDATEN as <partition>-<sha256>.img, with rootfs also the root file system
+     * of the partition linux as rootfs-<sha256>.tar.gz; every content once, checked against the checksum of the phone.
+     * The run folder <time> holds only SHA256SUMS with references (../<file>). Any failure stops the run.
      */
-    static Path sichereRootfs(Auftrag a, Telefon t, Meldung log) throws IOException {
-        String s = t.fb.serial;
-        Path ordner = Files.createDirectories(sicherungsOrdner(a));
-        Path d = Files.createDirectories(ordner.resolve("op6-" + s.substring(Math.max(0, s.length() - 4)) + "-" + Ablauf.zeit()));
-        log.info("Backup of the root file system (partition linux) to " + ordner);
-        Files.writeString(d.resolve("SHA256SUMS"), Ablauf.sichereRootfs(ordner, t, log));
+    static Path sichere(Auftrag a, Telefon t, boolean rootfs, Meldung log) throws IOException {
+        Path ordner = Files.createDirectories(sicherungsOrdner(a).resolve(t.fb.serial.replaceAll("[^0-9A-Za-z._-]", "_")));
+        log.info("Backup of the data of this phone" + (rootfs ? " and of the root file system" : "") + " to " + ordner);
+        StringBuilder sums = new StringBuilder();
+        List<String> fehlt = new ArrayList<>();
+        int nr = 0;
+        for (String p : GERAETEDATEN) {
+            log.status("Backup " + p, ++nr, GERAETEDATEN.size());
+            if (t.fb.getvar("partition-size:" + p).isPresent()) sums.append(Ablauf.sicherePartition(ordner, t, p, log));
+            else if (p.equals("persist")) throw new IOException("backup: partition persist not found");
+            else fehlt.add(p);
+        }
+        if (!fehlt.isEmpty()) log.info("not on this phone: " + String.join(", ", fehlt));
+        if (rootfs) sums.append(Ablauf.sichereRootfs(ordner, t, log));
+        Path d = Files.createDirectories(ordner.resolve(Ablauf.zeit()));
+        Files.writeString(d.resolve("SHA256SUMS"), sums);
         log.info("Backup: " + d);
         return d;
     }

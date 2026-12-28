@@ -208,9 +208,11 @@ first if it is not. No stock data and no calibrations.
   required. After the new table abl clears userdata and the installer image starts again.
 - Default: keep the user data (`/home`, `/root`, SSH host keys, networks, Bluetooth, vigil); `--clean` creates the
   file system anew. Another userdata size with an existing `linux` partition needs `--clean`.
-- First the installer backs up the old root file system as tar.gz (`--backup FOLDER`, default `<work>/backups`),
-  once per content as `rootfs-<sha256>.tar.gz` in the folder; the folder of the run (`op6-<serial>-<time>`) holds
-  only `SHA256SUMS` with the reference. `--no-backup` turns that off.
+- Before the first write the installer backs up the data of this one phone into `--backup FOLDER` (default
+  `<work>/backups`), subfolder `<serial>`: `persist` (sensor and WiFi calibration), `modemst1/2`, `fsg`, `fsc` (radio,
+  IMEI) and the small partitions beside them, about 60 MiB. tuxling writes none of them. The old root file system
+  follows as `rootfs-<sha256>.tar.gz`; `--no-backup` turns off only that. Every content is kept once; the folder of
+  the run holds only `SHA256SUMS` with the references. If the backup fails, nothing is written.
 - Firmware is not written; the comparison of a against b is only reported. `--copy-firmware` (b to a, only the
   partitions that differ, with a confirmation) exists only when abl reports slot a as not bootable.
 - `dtbo_a` is emptied when it holds Android overlays. The update after the first start works as above.

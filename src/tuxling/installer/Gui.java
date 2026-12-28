@@ -1189,7 +1189,7 @@ public final class Gui {
         if (op6()) {
             a.sicherungRootfs = false;
             a.ohneSicherung = a.neu() && (!altesRootfs() || !sicherungOp6.isSelected());
-            if (a.ohneSicherung || !a.neu()) a.sicherung = null;
+            if (!a.neu()) a.sicherung = null;
         } else {
             if (sicherungGeraet.isSelected()) a.sicherungPartitionen.add(Auftrag.GERAET);
             a.sicherungRootfs = sicherungRootfs.isSelected();

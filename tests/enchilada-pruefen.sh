@@ -282,6 +282,7 @@ if TEIL == "cli":
     # ---- stock table, no --android-gib: stopped before anything is written
     t = Telefon("tel1")
     slot_b = {p: sha(f) for p, f in t.devs.items() if p.endswith("_b")}
+    persist = sha(t.devs["persist"])
     fw_a = {p: sha(t.devs[p + "_a"]) for p in ("abl", "modem", "xbl")}
     gpt0 = t.zeigen()
     rc, out, fb = lauf("stock-ohne-groesse", t, "lk", lk_vars(), ["install", "--installer-image", inst, "--boot", boot,
@@ -311,7 +312,10 @@ if TEIL == "cli":
           and "host=172.16." in open(os.path.join(m, "var/lib/tuxling/installer/update.conf")).read()
           and open(os.path.join(m, "etc/hostname")).read() == "op6-test\n"
           and "AAAAITEST" in open(os.path.join(m, "root/.ssh/authorized_keys")).read())
-    check("new: no backup (no old root file system)", not os.path.exists(os.path.join(W, "neu.arbeit/backups")))
+    bk = os.path.join(W, "neu.arbeit/backups", SER)
+    bf = [f for f in os.listdir(bk) if os.path.isfile(os.path.join(bk, f))] if os.path.isdir(bk) else []
+    check("new: data of the phone backed up before the table, no root file system", bf == ["persist-%s.img" % persist]
+          and sha(os.path.join(bk, bf[0])) == persist and 0 < out.find("Backup persist") < out.find("partition table: userdata"), (bf, out))
     def neustarts():
         # lisbon-fastboot answers OKAY first and restarts afterwards
         for _ in range(40):
@@ -333,7 +337,7 @@ if TEIL == "cli":
     check("again: rc 0", rc == 0, out)
     check("again: bootloader: boot only (slot a active already)", lk_schreib(fb) == [B_INST], lk_schreib(fb))
     check("again: table unchanged, no new file system", t.zeigen() == gpt1 and "dateisystem" not in out, out)
-    sich = os.path.join(W, "sich")
+    sich = os.path.join(W, "sich", SER)
     s = [os.path.join(sich, f) for f in os.listdir(sich) if f.startswith("rootfs-") and f.endswith(".tar.gz")] if os.path.isdir(sich) else []
     namen = tarfile.open(s[0]).getnames() if s else []
     check("again: backup of the old root file system (tar.gz with /home)", "./home/mobian/datei" in namen and "./alt.txt" in namen, s)
@@ -416,14 +420,14 @@ if TEIL == "cli":
 
     # ---- pruefen in the bootloader
     # ---- backup twice in the running installer image: one file per content
-    s3 = os.path.join(W, "sich3")
+    s3 = os.path.join(W, "sich3", SER)
     for n in ("sichern-1", "sichern-2"):
-        rc, out, fb = lauf(n, t, "image", lk_vars(aktiv="a", linux=True), ["--model", "enchilada", "backup", "--backup", s3])
+        rc, out, fb = lauf(n, t, "image", lk_vars(aktiv="a", linux=True), ["--model", "enchilada", "backup", "--backup", os.path.dirname(s3)])
         check(n + ": rc 0", rc == 0, out)
     dateien = [f for f in os.listdir(s3) if os.path.isfile(os.path.join(s3, f))] if os.path.isdir(s3) else []
     laeufe = [os.path.join(s3, d) for d in os.listdir(s3) if os.path.isdir(os.path.join(s3, d))] if os.path.isdir(s3) else []
-    check("backup twice: one rootfs-<sha256>.tar.gz, two runs with a reference, checksums match",
-          len(dateien) == 1 and dateien[0].startswith("rootfs-") and len(laeufe) == 2 and "same content already" in out
+    check("backup twice: one persist and one rootfs file, two runs with a reference, checksums match",
+          sorted(f.split("-")[0] for f in dateien) == ["persist", "rootfs"] and len(laeufe) == 2 and "same content already" in out
           and all(os.listdir(d) == ["SHA256SUMS"] and subprocess.run(["sha256sum", "-c", "--quiet", "SHA256SUMS"], cwd=d).returncode == 0
                   for d in laeufe), (dateien, laeufe, out))
     rc, out, fb = lauf("pruefen", t, "lk", lk_vars(), ["check"])
@@ -476,6 +480,13 @@ if TEIL == "slots":
     check("slots: empty boot partition", s_["b"].get("content") == "empty", out)
     t.stop()
     t = Telefon("tel-verlust")
+    ue = os.path.join(t.w, "sys/class/block/sda1/uevent"); alt = open(ue).read()
+    open(ue, "w").write(alt.replace("persist", "fehlt"))
+    gpt0 = t.zeigen()
+    rc, out, fb = lauf("ohne-persist", t, "image", lk_vars(aktiv="a"), ["install", "--installer-image", inst, "--boot", boot, "--rootfs", rootfs,
+                                                                     "--android-gib", "7", "--no-upgrade", "--yes"])
+    check("backup of the phone data fails: stopped, table unchanged", rc != 0 and "partition persist not found" in out and t.zeigen() == gpt0, out)
+    open(ue, "w").write(alt)
     t.android("a", N)
     vorher = {p: sha(f) for p, f in t.devs.items()}; gpt0 = t.zeigen()
     W_ARGS = ["install", "--installer-image", inst, "--boot", boot, "--rootfs", rootfs, "--android-gib", "7", "--no-upgrade", "--yes"]
@@ -538,7 +549,7 @@ if TEIL == "gui":
             "see:user data stays", "click:Understood", "click:Install", "see:Written. The phone starts"])
         check("gui: again: data kept, table unchanged, backup made", rc == 0 and t.zeigen() == gpt1
               and open(os.path.join(t.mp, "home/mobian/datei")).read() == "nutzer\n"
-              and any(f.startswith("rootfs-") for f in os.listdir(os.path.join(W, "gui-home/tuxling-installer/backup"))), out)
+              and any(f.startswith("rootfs-") for f in os.listdir(os.path.join(W, "gui-home/tuxling-installer/backup", SER))), out)
         # the Moto G60s in the same assistant: its own package, pages and connection check
         li, lb = os.path.join(W, "l-installer.img"), os.path.join(W, "l-boot.img")
         for f, c in ((li, "bootopt=64S3 lisbon.installer"), (lb, "bootopt=64S3")):
