@@ -28,7 +28,8 @@ public final class Main {
                                       (checksums), the proposal for the target slot and the stock data; the chosen
                                       files
               unlock-data             unlock data of the bootloader for the unlock page of Motorola
-              unlock KEY              unlock the bootloader (erases userdata, needs --yes or a confirmation)
+              unlock KEY              unlock the bootloader (erases userdata, needs --yes or a confirmation);
+                                      OnePlus 6: without KEY, the phone asks on its display
               content                 content of both slots (the installer image must run)
               backup                  back up partitions of the target slot to the PC (--backup)
               install                 new installation
@@ -64,7 +65,7 @@ public final class Main {
 
             tuxling:
               --tuxling latest|VERSION|FILE
-                                      tuxling package tuxling-lisbon-<version>.zip (installer image, boot image and
+                                      tuxling package tuxling-<model>-<version>.zip (installer image, boot image and
                                       root file system with their checksums): the newest release, the release
                                       VERSION, or a file. A release is downloaded once to <work>/images and checked
                                       against the sha256 of the release (command images)
@@ -106,17 +107,19 @@ public final class Main {
               --erase-userdata        back-to-android: erase userdata and metadata first (after the size of
                                       userdata changed)
 
-            OnePlus 6 (--model enchilada): tuxling always on slot a, slot b (Android) is never written. The
-            installer image starts from memory (fastboot boot), firmware is not written, dtbo_a is emptied. Without
-            stock data and calibrations; --boot is the boot image of the tuxling image build for enchilada,
-            --rootfs its root file system archive.
+            OnePlus 6 (--model enchilada): tuxling goes to one slot, the other one is never written. Without --slot
+            the installer image reads both: the newest complete Android stays, tuxling gets the other slot (an older
+            Android would load an update, which is written over tuxling). The installer image starts from memory
+            (fastboot boot), firmware is not written, dtbo_<slot> is emptied. Without stock data and calibrations.
               --android-gib N         required with the stock table (userdata up to the end): userdata N GiB, the
                                       rest linux
               --clean                 create the file system in linux anew (default: keep user data)
               --no-backup             do not back up the old root file system as tar.gz first (default: backup to
                                       --backup FOLDER or <work>/backups)
-              --copy-firmware         copy the firmware from slot b to a, only when the bootloader reports slot a
-                                      as not bootable (with a confirmation)
+              --replace-android       go on although the only Android that can start is on the target slot (before the
+                                      first write both slots are read: boot image, system and vendor)
+              --copy-firmware         copy the firmware from the other slot, only when the bootloader reports the
+                                      target slot as not bootable (with a confirmation)
 
             Exit codes: 0 good, 1 error, 2 usage, 3 no phone, 4 check failed, 5 not confirmed, 6 the phone reports
             an error.
@@ -238,6 +241,7 @@ public final class Main {
                 case "--backup-partitions" -> a.sicherungPartitionen = new LinkedHashSet<>(liste(wert(args, ++i, x)));
                 case "--clean" -> a.sauber = true;
                 case "--no-backup" -> a.ohneSicherung = true;
+                case "--replace-android" -> a.androidErsetzen = true;
                 case "--copy-firmware" -> a.firmwareKopieren = true;
                 case "--yes" -> a.ja = true;
                 case "--json" -> a.json = true;
@@ -260,8 +264,8 @@ public final class Main {
         if (befehl == null) throw new IllegalArgumentException("command missing (--help)");
         if (befehl.equals("images")) return images(a, aus);
         if (!a.modell.equals("lisbon") && !Enchilada.ist(a)) throw new IllegalArgumentException("model " + a.modell + " is not supported");
-        if (!Enchilada.ist(a) && (a.sauber || a.ohneSicherung || a.firmwareKopieren))
-            throw new IllegalArgumentException("--clean, --no-backup, --copy-firmware only with --model enchilada");
+        if (!Enchilada.ist(a) && (a.sauber || a.ohneSicherung || a.firmwareKopieren || a.androidErsetzen))
+            throw new IllegalArgumentException("--clean, --no-backup, --copy-firmware, --replace-android only with --model enchilada");
         if (a.ohneAndroid && a.androidGib != null) throw new IllegalArgumentException("--android-gib or --no-android");
         if (a.pinDatei != null) a.pin = geheim(a.pinDatei);
         if (!debsGesetzt && Files.isDirectory(a.arbeit.resolve("debs"))) a.debs = a.arbeit.resolve("debs");
@@ -280,20 +284,30 @@ public final class Main {
                     throw new Ablauf.Abbruch(Ablauf.AUFRUF, "the phone is in the bootloader: start the installer image first (install, repair or backup)");
                 Erkennung.Ergebnis e = null;
                 List<Dateien.Befund> dateien = new ArrayList<>();
-                if (!Enchilada.ist(a) && befehl.equals("check")) {
-                    if (g.userspace() || Ablauf.pruefeBootloader(g, a.modell).isEmpty()) e = Ablauf.erkenne(fb, g, a, still);
-                    if (a.tuxling != null) dateien.add(Dateien.tuxling(a.tuxling));
-                    if (a.installerImage != null) dateien.add(Dateien.installer(a.installerImage));
-                    if (a.boot != null) dateien.add(Dateien.boot(a.boot));
+                if (befehl.equals("check")) {
+                    if (!Enchilada.ist(a) && (g.userspace() || Ablauf.pruefeBootloader(g, a.modell).isEmpty())) e = Ablauf.erkenne(fb, g, a, still);
+                    if (a.tuxling != null) dateien.add(Dateien.tuxling(a.tuxling, a.modell));
+                    if (a.installerImage != null) dateien.add(Dateien.installer(a.installerImage, a.modell));
+                    if (a.boot != null) dateien.add(Dateien.boot(a.boot, a.modell));
                     if (a.rootfs != null) dateien.add(Dateien.rootfs(a.rootfs));
-                    Dateien.Befund st = Dateien.stock(a.stock, a.arbeit);
+                    Dateien.Befund st = Enchilada.ist(a) ? null : Dateien.stock(a.stock, a.arbeit);
                     if (st != null) dateien.add(st);
                 }
+                Map<String, SlotLeser.Inhalt> slots = Enchilada.ist(a) && g.userspace()
+                        ? SlotLeser.beide(SlotLeser.telefon(new Telefon(fb, a.arbeit.resolve("uebertragung"), Meldung.STILL), Meldung.STILL), Meldung.STILL) : null;
                 boolean dateiFehler = dateien.stream().anyMatch(Dateien.Befund::fehler);
                 if (a.json) {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("phone", g.serial());
                     m.put("installer_image", g.userspace());
+                    if (slots != null) {
+                        Map<String, Object> sl = new LinkedHashMap<>();
+                        for (SlotLeser.Inhalt x : slots.values())
+                            sl.put(x.slot(), new LinkedHashMap<String, Object>(Map.of("content", x.art().name().toLowerCase(java.util.Locale.ROOT),
+                                    "complete", x.vollstaendig(), "system", x.system(), "vendor", x.vendor(), "text", x.text())));
+                        m.put("slots", sl);
+                        m.put("proposal", SlotLeser.vorschlag(slots, g.var("current-slot")));
+                    }
                     m.put("variables", new LinkedHashMap<String, Object>(g.vars()));
                     if (g.userspace()) m.put("content", new LinkedHashMap<String, Object>(g.inhalt()));
                     else m.put("deviations", new ArrayList<Object>(Ablauf.pruefeBootloader(g, a.modell)));
@@ -306,13 +320,19 @@ public final class Main {
                     aus.println(Json.schreibe(m));
                 } else {
                     for (String z : Enchilada.ist(a) ? Enchilada.beschreibung(g) : Ablauf.beschreibung(g, e)) aus.println(z);
+                    if (slots != null) {
+                        for (SlotLeser.Inhalt x : slots.values()) aus.println("  Slot " + x.slot() + ": " + x.text());
+                        String ziel = a.slot != null ? a.slot : SlotLeser.vorschlag(slots, g.var("current-slot"));
+                        aus.println("  Slot for tuxling: " + ziel);
+                        for (String z : SlotLeser.urteil(slots, ziel)) aus.println("  " + z);
+                    }
                     if (!g.userspace()) for (String z : Ablauf.pruefeBootloader(g, a.modell)) aus.println("DEVIATION: " + z);
                     for (Dateien.Befund b : dateien) aus.println((b.fehler() ? "FILE ERROR: " : b.stufe().equals(Dateien.WARNUNG) ? "FILE WARNING: " : "File: ") + b.feld() + ": " + b.text());
                 }
                 return !g.userspace() && !Ablauf.pruefeBootloader(g, a.modell).isEmpty() ? Ablauf.PRUEFUNG : dateiFehler ? Ablauf.AUFRUF : 0;
             }
             case "back-to-android", "back-to-bootloader" -> {
-                if (Enchilada.ist(a)) throw new IllegalArgumentException(befehl + " only for lisbon");
+                if (Enchilada.ist(a)) Enchilada.beginne(a);
                 Meldung m = mitDatei(log, a);
                 Fastboot fb = new Fastboot(a.fastboot, Ablauf.serial(a), m);
                 if (befehl.equals("back-to-android")) Ablauf.zuAndroid(fb, a, m);
@@ -326,13 +346,15 @@ public final class Main {
                 return 0;
             }
             case "unlock" -> {
-                if (frei.size() != 1) throw new IllegalArgumentException("unlock KEY");
+                boolean op6 = Enchilada.ist(a);
+                if (op6 ? !frei.isEmpty() : frei.size() != 1) throw new IllegalArgumentException(op6 ? "unlock (no key on the OnePlus 6)" : "unlock KEY");
                 Fastboot fb = new Fastboot(a.fastboot, Ablauf.serial(a), log);
                 if (fb.istUserspace()) throw new Ablauf.Abbruch(Ablauf.AUFRUF, "only in the bootloader");
                 if (!a.ja && !frage(List.of("Unlock the bootloader of " + fb.serial),
                         List.of("Unlocking resets the phone: all data in Android (userdata) is erased")))
                     throw new Ablauf.Abbruch(Ablauf.NICHT_BESTAETIGT, "not confirmed");
-                for (String z : fb.pruefe(120, false, "oem", "unlock", frei.get(0))) aus.println(z);
+                for (String z : op6 ? Enchilada.entsperre(fb) : fb.pruefe(120, false, "oem", "unlock", frei.get(0))) aus.println(z);
+                if (op6) aus.println("Confirm on the phone: volume keys to select, power button to continue. It erases userdata and restarts.");
                 return 0;
             }
             case "install", "repair" -> {
@@ -340,14 +362,15 @@ public final class Main {
                 try {
                     Ablauf.lauf(a, m, Main::frage, Ablauf.Schritte.KEINE);
                 } catch (IOException | RuntimeException x) {
-                    if (Enchilada.ist(a) || x instanceof Ablauf.Abbruch ab && ab.code == Ablauf.NICHT_BESTAETIGT) throw x;
+                    if (x instanceof Ablauf.Abbruch ab && ab.code == Ablauf.NICHT_BESTAETIGT) throw x;
                     List<String> titel = Ablauf.schritte(a);
                     if (a.json) aus.println(Json.schreibe(a.lage.json(titel, x)).replace("\n", " "));
                     else for (String z : a.lage.bericht(titel, x)) m.info(z);
                     if (!a.json) {
                         m.info("Retry: the same command again. Back to Android: " + PROGRAMM + " back-to-android --phone "
-                                + (a.telefon != null ? a.telefon : "<serial>") + (a.lage.fertig("Partition table") && !a.lage.fertig("Restart") ? " --erase-userdata" : "")
-                                + ". Back to the bootloader: " + PROGRAMM + " back-to-bootloader.");
+                                + (a.telefon != null ? a.telefon : "<serial>") + (Enchilada.ist(a) ? " --model enchilada --slot " + Enchilada.androidSlot(a.lage) : "")
+                                + (a.lage.loeschenNoetig() ? " --erase-userdata" : "")
+                                + ". Back to the bootloader: " + PROGRAMM + " back-to-bootloader" + (Enchilada.ist(a) ? " --model enchilada" : "") + ".");
                     }
                     throw x;
                 }
@@ -362,11 +385,12 @@ public final class Main {
                     if (!g.userspace()) {
                         List<String> ab = Enchilada.pruefeBootloader(g);
                         if (!ab.isEmpty()) throw new Ablauf.Abbruch(Ablauf.PRUEFUNG, "check failed: " + String.join("; ", ab));
-                        if (!a.ja && !frage(List.of("Start the installer image from memory (slot a becomes active, nothing else is written)"), List.of()))
+                        if (!a.ja && !frage(List.of("Start the installer image from memory (nothing is written)"), List.of()))
                             throw new Ablauf.Abbruch(Ablauf.NICHT_BESTAETIGT, "not confirmed");
-                        Enchilada.starteInstallerImage(fb, g, a, m);
+                        Enchilada.starteInstallerImage(fb, g, Dateien.teile(a, m).installer(), a, m);
                     }
-                    Enchilada.sichereRootfs(a, new Telefon(fb, a.arbeit.resolve("uebertragung"), m), m);
+                    Telefon t = new Telefon(fb, a.arbeit.resolve("uebertragung"), m);
+                    Enchilada.sichere(a, t, Enchilada.hatRootfs(t.inhalt()), m);
                     m.info("The installer image keeps running (back: fastboot -s " + fb.serial + " reboot-bootloader)");
                     return 0;
                 }

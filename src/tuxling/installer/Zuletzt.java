@@ -12,12 +12,12 @@ import java.util.Properties;
 
 /**
  * Last used paths and slot of the GUI and the confirmed risk notice, kept in
- * ~/.config/tuxling-installer/last-used.properties. Only the keys of SCHLUESSEL are written (paths, slot, risk
+ * ~/.config/tuxling-installer/last-used.properties. Only the keys of SCHLUESSEL are written (paths, slot, model, risk
  * confirmation, never a serial number).
  */
 public final class Zuletzt {
     public static final String[] SCHLUESSEL = {"tuxling", "installer", "boot", "rootfs", "eigen", "stock", "kalibrierungen", "firmware", "debs", "sicherung",
-        "slot", "risiko"};
+        "slot", "risiko", "modell", "tuxling-enchilada", "eigen-enchilada"};
 
     private Zuletzt() { }
 

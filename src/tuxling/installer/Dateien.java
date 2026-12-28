@@ -32,16 +32,20 @@ public final class Dateien {
 
     static String pfad(Path p) { return p.toAbsolutePath().normalize().toString(); }
 
-    public static Befund tuxling(Path p) {
+    /** Header version of the boot images of a model. */
+    static int kopfVersion(String modell) { return modell.equals(Enchilada.MODELL) ? 0 : 2; }
+
+    public static Befund tuxling(Path p, String modell) {
         String f = "tuxling package";
-        if (p == null) return new Befund(f, FEHLER, "no tuxling package chosen (tuxling-lisbon-<version>.zip)");
+        if (p == null) return new Befund(f, FEHLER, "no tuxling package chosen (tuxling-" + modell + "-<version>.zip)");
         try {
             TuxlingPaket t = TuxlingPaket.oeffne(p);
-            if (!t.geraet.equals("lisbon")) return new Befund(f, FEHLER, pfad(p) + ": package for " + t.geraet + ", not for lisbon");
+            if (!t.geraet.equals(modell)) return new Befund(f, FEHLER, pfad(p) + ": package for " + t.geraet + ", not for " + modell);
             BootImage i = new BootImage(t.teil(TuxlingPaket.INSTALLER).ort().anfang(4096));
             BootImage b = new BootImage(t.teil(TuxlingPaket.BOOT).ort().anfang(4096));
-            if (!istInstaller(i)) return new Befund(f, FEHLER, "the installer image of the package is not an installer image");
-            if (istInstaller(b) || b.version != 2) return new Befund(f, FEHLER, "the boot image of the package is not a boot image with header v2");
+            if (!istInstaller(i, modell)) return new Befund(f, FEHLER, "the installer image of the package is not an installer image for " + modell);
+            String x = bootFehler(b, modell);
+            if (x != null) return new Befund(f, FEHLER, "the boot image of the package: " + x);
             byte[] gz = t.teil(TuxlingPaket.ROOTFS).ort().anfang(2);
             if (gz.length < 2 || (gz[0] & 0xff) != 0x1f || (gz[1] & 0xff) != 0x8b)
                 return new Befund(f, FEHLER, "the root file system of the package is not a tar.gz archive");
@@ -52,17 +56,29 @@ public final class Dateien {
         }
     }
 
-    static boolean istInstaller(BootImage b) {
-        return List.of(b.cmdline().split(" ")).contains("lisbon.installer");
+    /** Word of the kernel command line that marks the installer image of a model. */
+    static String marke(String modell) { return modell.equals(Enchilada.MODELL) ? Enchilada.INSTALLER : "lisbon.installer"; }
+
+    static boolean istInstaller(BootImage b, String modell) {
+        return List.of(b.cmdline().split(" ")).contains(marke(modell));
     }
 
-    public static Befund installer(Path p) {
+    /** Why an image is not the boot image of tuxling for the model, null if it is. */
+    static String bootFehler(BootImage b, String modell) {
+        if (b.version != kopfVersion(modell)) return "boot image header v" + b.version + ", expected v" + kopfVersion(modell);
+        if (istInstaller(b, modell)) return "this is the installer image, not the boot image";
+        if (modell.equals(Enchilada.MODELL) && !List.of(b.cmdline().split(" ")).contains("mobile.model=enchilada"))
+            return "not a boot image for enchilada (mobile.model=enchilada missing)";
+        return null;
+    }
+
+    public static Befund installer(Path p, String modell) {
         String f = "installer image";
         if (p == null) return new Befund(f, FEHLER, "no installer image chosen");
         if (!Files.isRegularFile(p)) return new Befund(f, FEHLER, pfad(p) + " missing");
         try {
             BootImage b = new BootImage(Files.readAllBytes(p));
-            if (!istInstaller(b)) return new Befund(f, FEHLER, pfad(p) + " is not an installer image (lisbon.installer missing in the command line)");
+            if (!istInstaller(b, modell)) return new Befund(f, FEHLER, pfad(p) + " is not an installer image (" + marke(modell) + " missing in the command line)");
             String v = installerFassung(p);
             return new Befund(f, OK, "installer image " + (v.isEmpty() ? Abbilder.fassungAusName(p, Abbilder.INSTALLER) : v));
         } catch (IOException e) {
@@ -70,14 +86,14 @@ public final class Dateien {
         }
     }
 
-    public static Befund boot(Path p) {
+    public static Befund boot(Path p, String modell) {
         String f = "boot image";
         if (p == null) return new Befund(f, FEHLER, "no boot image chosen");
         if (!Files.isRegularFile(p)) return new Befund(f, FEHLER, pfad(p) + " missing");
         try {
             BootImage b = new BootImage(Files.readAllBytes(p));
-            if (b.version != 2) return new Befund(f, FEHLER, pfad(p) + ": boot image header v" + b.version + ", expected v2");
-            if (istInstaller(b)) return new Befund(f, FEHLER, pfad(p) + " is the installer image, not the boot image");
+            String x = bootFehler(b, modell);
+            if (x != null) return new Befund(f, FEHLER, pfad(p) + ": " + x);
             return new Befund(f, OK, "boot image " + Abbilder.fassungAusName(p, Abbilder.TUXLING) + ", " + Hilfe.groesse(Files.size(p)));
         } catch (IOException e) {
             return new Befund(f, FEHLER, pfad(p) + ": " + e.getMessage());
@@ -127,16 +143,16 @@ public final class Dateien {
         return u;
     }
 
-    /** Every check for this run (lisbon): the package or the three files, the stock package. */
+    /** Every check for this run: the package or the three files, the stock package (lisbon only). */
     public static List<Befund> alle(Auftrag a) {
         List<Befund> l = new ArrayList<>();
-        if (a.tuxling != null) l.add(tuxling(a.tuxling));
+        if (a.tuxling != null) l.add(tuxling(a.tuxling, a.modell));
         else {
-            l.add(installer(a.installerImage));
-            l.add(boot(a.boot));
+            l.add(installer(a.installerImage, a.modell));
+            l.add(boot(a.boot, a.modell));
             if (a.neu()) l.add(rootfs(a.rootfs));
         }
-        Befund s = stock(a.stock, a.arbeit);
+        Befund s = Enchilada.ist(a) ? null : stock(a.stock, a.arbeit);
         if (s != null) l.add(s);
         return l;
     }

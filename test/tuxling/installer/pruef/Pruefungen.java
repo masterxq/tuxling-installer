@@ -274,7 +274,7 @@ public final class Pruefungen {
                     .redirectErrorStream(true).start();
             String out = new String(pr.getInputStream().readAllBytes(), StandardCharsets.US_ASCII);
             pr.waitFor();
-            Aktualisierung.Usb u = Aktualisierung.usb("lisbon", serial);
+            Aktualisierung.Usb u = Aktualisierung.usb(serial);
             String mac = String.format("%02x:%02x:%02x:%02x:%02x:%02x", u.pcMac()[0], u.pcMac()[1], u.pcMac()[2], u.pcMac()[3],
                     u.pcMac()[4], u.pcMac()[5]);
             soll(out.contains("IP4=" + u.telefon().getHostAddress() + "\n") && out.contains("IP4_PC=" + u.pc().getHostAddress() + "\n")

@@ -38,6 +38,12 @@ public final class Fastboot {
             return false;
         }
 
+        /** The device answered FAIL; otherwise the transfer failed ("Status read failed", "Write to device failed" ...). */
+        boolean abgelehnt() {
+            for (String z : zeilen) if (z.contains("FAILED (remote")) return true;
+            return false;
+        }
+
         /** Text of FAIL from the device, or all lines. */
         String fehlertext() {
             Pattern p = Pattern.compile("FAILED \\(remote: '(.*)'\\)");
@@ -61,6 +67,26 @@ public final class Fastboot {
         this.programm = programm;
         this.serial = serial;
         this.log = log;
+    }
+
+    /**
+     * Is a Qualcomm phone in its emergency download mode (EDL, USB 05c6:9008) or crash dump mode (05c6:900e) connected? The
+     * display stays black in both. Read from sysfs, without it (not Linux) false.
+     */
+    static boolean notmodus() {
+        java.io.File[] l = new java.io.File(System.getProperty("tuxling.usb", "/sys/bus/usb/devices")).listFiles();
+        if (l == null) return false;
+        for (java.io.File d : l)
+            if (usbWert(d, "idVendor").equals("05c6") && List.of("9008", "900e").contains(usbWert(d, "idProduct"))) return true;
+        return false;
+    }
+
+    private static String usbWert(java.io.File d, String n) {
+        try {
+            return java.nio.file.Files.readString(d.toPath().resolve(n)).trim();
+        } catch (IOException e) {
+            return "";
+        }
     }
 
     /** Serial numbers of all devices in fastboot mode ("fastboot devices" only lists, it talks to no device). */
@@ -110,10 +136,13 @@ public final class Fastboot {
         return lauf(b, sekunden, zeigen ? log : null);
     }
 
-    /** Runs a command; FAIL becomes Abgelehnt with the text of the device. Returns the INFO lines. */
+    /** Runs a command; FAIL becomes Abgelehnt with the text of the device, a broken transfer an IOException. Returns the INFO lines. */
     public List<String> pruefe(long sekunden, boolean zeigen, String... args) throws IOException {
         Lauf l = befehl(sekunden, zeigen, args);
-        if (l.fehlgeschlagen()) throw new Abgelehnt(l.fehlertext());
+        if (l.fehlgeschlagen()) {
+            if (l.abgelehnt()) throw new Abgelehnt(l.fehlertext());
+            throw new IOException("USB transfer to the phone failed: " + l.fehlertext());
+        }
         return l.info();
     }
 
@@ -214,7 +243,7 @@ public final class Fastboot {
                 throw new IOException("phone " + serial + " after " + sekunden + " s not in the "
                         + (userspace ? "installer image" : "Bootloader"));
             try {
-                Thread.sleep(2000);
+                Thread.sleep(2 * Ablauf.SEKUNDE);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new IOException("cancelled");

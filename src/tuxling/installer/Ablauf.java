@@ -209,6 +209,7 @@ public final class Ablauf {
 
     /** Plan text for the confirmation. */
     public static List<String> plan(Auftrag a, String slot) {
+        if (Enchilada.ist(a)) return Enchilada.plan(a);
         List<String> p = new ArrayList<>();
         String s = slot != null ? slot : "<slot>";
         p.add((a.neu() ? "Installation" : "Repair") + " on slot " + s + " (Android on slot " + (slot != null ? anderer(slot) : "<other>") + " stays)");
@@ -359,6 +360,19 @@ public final class Ablauf {
 
     /** Checks of files and choices before anything is read from or written to the phone. */
     static void pruefeDateien(Auftrag a) throws IOException {
+        if (Enchilada.ist(a)) {
+            Enchilada.pruefeDateien(a);
+            return;
+        }
+        pruefeAbbilder(a);
+        if (a.firmware != null && !Files.isDirectory(a.firmware)) throw new Abbruch(AUFRUF, a.firmware + " is not a folder");
+        Firmware.eigene(a.firmwareOrdner(), Firmware.liste(), null);
+        if (a.androidGib != null && (a.androidGib < 2 || a.androidGib > 100)) throw new Abbruch(AUFRUF, "--android-gib 2 to 100");
+        if (a.neu()) einstellungen(a, "", List.of());
+    }
+
+    /** The package or the single files, the stock package and the folder with own packages (every model). */
+    static void pruefeAbbilder(Auftrag a) throws IOException {
         if (a.tuxling != null && (a.installerImage != null || a.boot != null || a.rootfs != null))
             throw new Abbruch(AUFRUF, "--tuxling or the single files (--installer-image, --boot, --rootfs), not both");
         if (a.tuxling == null && a.boot == null) throw new Abbruch(AUFRUF, "--tuxling missing (tuxling package), or --boot with --installer-image and --rootfs");
@@ -368,10 +382,6 @@ public final class Ablauf {
             if (b.fehler()) throw new Abbruch(AUFRUF, b.feld() + ": " + b.text());
         }
         if (a.debs != null && !Files.isDirectory(a.debs)) throw new Abbruch(AUFRUF, a.debs + " is not a folder");
-        if (a.firmware != null && !Files.isDirectory(a.firmware)) throw new Abbruch(AUFRUF, a.firmware + " is not a folder");
-        Firmware.eigene(a.firmwareOrdner(), Firmware.liste(), null);
-        if (a.androidGib != null && (a.androidGib < 2 || a.androidGib > 100)) throw new Abbruch(AUFRUF, "--android-gib 2 to 100");
-        if (a.neu()) einstellungen(a, "", List.of());
     }
 
     /** In the bootloader: boot_<s> gets the installer image, slot <s> becomes active, reboot, wait. */
@@ -825,7 +835,7 @@ public final class Ablauf {
             fb.warte(false, a.warteSekunden, "Waiting for the bootloader", log);
         }
         a.lage.modus = "bootloader";
-        Geraet g = geraet(fb, a.arbeit, log);
+        Geraet g = Enchilada.ist(a) ? Enchilada.geraet(fb, a.arbeit, log) : geraet(fb, a.arbeit, log);
         log.status("The phone is in the bootloader", 2, 2);
         return g;
     }
@@ -840,6 +850,8 @@ public final class Ablauf {
         List<String> ab = pruefeBootloader(g, a.modell);
         if (!ab.isEmpty()) throw new Abbruch(PRUEFUNG, "check failed: " + String.join("; ", ab));
         String android = a.slot;
+        if (android == null && Enchilada.ist(a))
+            throw new Abbruch(AUFRUF, "OnePlus 6: give the Android slot with --slot a|b (active now: " + g.aktiverSlot() + ")");
         if (android == null) {
             Erkennung.Ergebnis e = erkenne(fb, g, a, log);
             android = e == null ? null : e.empfehlung().androidSlot();
@@ -849,8 +861,11 @@ public final class Ablauf {
         }
         if (a.userdataLoeschen) {
             log.status("Erasing metadata and userdata (Android starts like new) …", 1, 3);
-            fb.erase("metadata");
-            fb.erase("userdata");
+            if (Enchilada.ist(a)) Enchilada.loescheUserdata(fb, log);
+            else {
+                fb.erase("metadata");
+                fb.erase("userdata");
+            }
         }
         if (!android.equals(g.aktiverSlot())) {
             log.status("Making slot " + android + " active …", 2, 3);
@@ -865,9 +880,12 @@ public final class Ablauf {
 
     static String zeit() { return LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")); }
 
+    /** Length of a second in the pauses between two looks at the phone; the tests shorten it. */
+    static final long SEKUNDE = Long.getLong("tuxling.second", 1000);
+
     static void pause(int s) throws IOException {
         try {
-            Thread.sleep(s * 1000L);
+            Thread.sleep(s * SEKUNDE);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("interrupted");

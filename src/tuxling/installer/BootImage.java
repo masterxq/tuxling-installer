@@ -30,6 +30,55 @@ public final class BootImage {
 
     public String cmdline() { return Hilfe.cstr(d, CMDLINE_POS, CMDLINE_LEN); }
 
+    /** Android version and patch level (YYYY-MM) of the header, "" if not set. */
+    public String release() {
+        long v = Hilfe.u32(d, 44) >> 11;
+        return v == 0 ? "" : (v >> 14) + ((v >> 7 & 127) == 0 && (v & 127) == 0 ? "" : "." + (v >> 7 & 127) + "." + (v & 127));
+    }
+
+    public String patch() {
+        long p = Hilfe.u32(d, 44) & 0x7ff;
+        return p == 0 ? "" : String.format("%d-%02d", 2000 + (p >> 4), p & 15);
+    }
+
+    private static final int KENNUNG = 576;
+
+    /** Lengths of the parts behind the header: kernel, ramdisk, second, from v1 recovery dtbo, from v2 device tree. */
+    private long[] teile() {
+        long[] t = new long[3 + version];
+        t[0] = kernelBytes;
+        t[1] = ramdiskBytes;
+        t[2] = Hilfe.u32(d, 24);
+        if (version > 0) t[3] = Hilfe.u32(d, 1632);
+        if (version > 1) t[4] = Hilfe.u32(d, 1648);
+        return t;
+    }
+
+    /** Bytes of the whole image (all parts with padding). */
+    public long inhaltBytes() {
+        long n = seite;
+        for (long t : teile()) n += seiten(t);
+        return n;
+    }
+
+    /** Whether the checksum in the header (mkbootimg: SHA-1 over the parts and their lengths) matches the image. */
+    public boolean kennung(byte[] ganz) {
+        java.security.MessageDigest md;
+        try {
+            md = java.security.MessageDigest.getInstance("SHA-1");
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+        long o = seite;
+        for (long t : teile()) {
+            if (o + t > ganz.length) return false;
+            md.update(ganz, (int) o, (int) t);
+            for (int i = 0; i < 4; i++) md.update((byte) (t >> 8 * i));
+            o += seiten(t);
+        }
+        return Arrays.equals(md.digest(), Arrays.copyOfRange(d, KENNUNG, KENNUNG + 20));
+    }
+
     private long seiten(long n) { return (n + seite - 1) / seite * seite; }
 
     /** Bytes from the start up to the end of the ramdisk (enough for ramdiskDateien()). */

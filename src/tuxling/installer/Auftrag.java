@@ -37,7 +37,8 @@ public final class Auftrag {
     public boolean sicherungRootfs;
     public boolean sauber;                          // enchilada: new file system instead of keeping user data
     public boolean ohneSicherung;                   // enchilada: no backup of the old root file system
-    public boolean firmwareKopieren;                // enchilada: firmware b -> a when abl reports slot a unbootable
+    public boolean firmwareKopieren;                // enchilada: firmware of the other slot when abl reports the target slot unbootable
+    public boolean androidErsetzen;                 // enchilada: replace the only Android that can start (on the target slot)
     public boolean ja;
     public boolean json;
     public Path tuxling;                            // tuxling package (installer image, boot image, root file system)
@@ -70,7 +71,7 @@ public final class Auftrag {
         b.add("--model"); b.add(modell);
         if (telefon != null) { b.add("--phone"); b.add(telefon); }
         if (slot != null) { b.add("--slot"); b.add(slot); }
-        b.add("--stock"); b.add(stock);
+        if (!Enchilada.ist(this)) { b.add("--stock"); b.add(stock); }
         if (ohneKalibrierungen) b.add("--no-calibrations");
         else if (kalibrierungen != null) { b.add("--calibrations"); b.add(kalibrierungen.toString()); }
         if (firmware != null) { b.add("--firmware"); b.add(firmware.toString()); }
@@ -92,6 +93,7 @@ public final class Auftrag {
             if (sauber) b.add("--clean");
             if (ohneSicherung) b.add("--no-backup");
         }
+        if (androidErsetzen) b.add("--replace-android");
         if (firmwareKopieren) b.add("--copy-firmware");
         if (sicherung != null) {
             b.add("--backup"); b.add(sicherung.toString());

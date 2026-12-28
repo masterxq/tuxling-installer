@@ -101,7 +101,7 @@ public final class Aktualisierung {
     public static String auftrag(Auftrag a, String serial, List<Deb> debs) {
         StringBuilder b = new StringBuilder();
         b.append("update.port=").append(PORT).append('\n');
-        Usb u = usb(a.modell, serial);
+        Usb u = usb(serial);
         if (u.pc() != null) b.append("update.host=").append(u.pc().getHostAddress()).append('\n');
         b.append("update.token=").append(a.token).append('\n');
         b.append("update.upgrade=").append(a.upgrade ? "yes" : "no").append('\n');
@@ -117,17 +117,12 @@ public final class Aktualisierung {
     }
 
     /**
-     * lisbon: identity of the USB network from the serial number, the same derivation as /usr/lib/tuxling/usb-netz on
+     * Identity of the USB network from the serial number, the same derivation as /usr/lib/tuxling/usb-netz on
      * the phone (h<n> = byte n of SHA-256 over the serial): PC MAC 06:h0..h4, a /30 in 172.16.0.0/16 with block
      * (h5 h6) & 0x3fff, a block in 172.16.42.0/24 moves to 172.16.43.0/24; phone first address, PC second.
-     * enchilada (Mobian): phone 10.66.0.1/24, the PC gets an address of that network.
      */
-    public static Usb usb(String modell, String serial) {
+    public static Usb usb(String serial) {
         try {
-            if (Enchilada.MODELL.equals(modell)) {
-                InetAddress t = InetAddress.getByAddress(new byte[] {10, 66, 0, 1});
-                return new Usb(null, t, null, ganz(t), 24);
-            }
             String s = serial.replaceAll("[^0-9A-Za-z]", "");
             if (s.isEmpty()) s = "unknown";
             byte[] h = Hilfe.sha256().digest(s.getBytes(StandardCharsets.US_ASCII));
@@ -171,7 +166,7 @@ public final class Aktualisierung {
      */
     public static boolean bediene(Auftrag a, String serial, List<Deb> debs, Meldung log) {
         long warten = a.updateWarten * 1000;
-        Usb u = usb(a.modell, serial);
+        Usb u = usb(serial);
         long t0 = System.currentTimeMillis();
         log.info("Update: waiting for the USB network of the phone" + (u.pc() != null ? " (PC address " + u.pc().getHostAddress() + ")" : ""));
         InetAddress adr = null;

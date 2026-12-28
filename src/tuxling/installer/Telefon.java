@@ -83,6 +83,7 @@ public final class Telefon {
                 throw e;
             } catch (IOException e) {
                 letzter = e;
+                pause();
             } finally {
                 Files.deleteIfExists(f);
             }
@@ -264,7 +265,7 @@ public final class Telefon {
     /** Longer than the time after which the phone gives up a request nobody reads (stale answers). */
     private static void pause() throws IOException {
         try {
-            Thread.sleep(5000);
+            Thread.sleep(5 * Ablauf.SEKUNDE);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("cancelled");
