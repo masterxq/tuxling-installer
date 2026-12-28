@@ -22,6 +22,8 @@ public final class Lage {
     public boolean userdataAlt;
     /** OnePlus 6: slot that was active in the bootloader before the first change, null if not seen. */
     public String vorher;
+    /** OnePlus 6: content of both slots, read before the first write; null if not read. */
+    Map<String, SlotLeser.Inhalt> slots;
 
     public synchronized void schritt(String titel, String zustand) { schritte.put(titel, zustand); }
 

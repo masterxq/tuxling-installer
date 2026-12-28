@@ -214,7 +214,7 @@ public final class Fastboot {
                 throw new IOException("phone " + serial + " after " + sekunden + " s not in the "
                         + (userspace ? "installer image" : "Bootloader"));
             try {
-                Thread.sleep(2000);
+                Thread.sleep(2 * Ablauf.SEKUNDE);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new IOException("cancelled");

@@ -115,6 +115,7 @@ public final class Gui {
         a.sauber = false;
         geraet = null;
         bootloader = null;
+        a.lage.slots = null;
         erkennung = null;
         imImage = false;
         aktivVorher = null;
@@ -788,15 +789,9 @@ public final class Gui {
         p.add(hinweis("info", "<b>tuxling always goes to slot a, slot b is never written.</b> \u201cStart the installer image\u201d"
                 + " starts it from memory and writes no partition." + (geraet.aktiverSlot().equals(Enchilada.SLOT) ? ""
                 : " Slot a becomes the active slot; Cancel makes slot " + geraet.aktiverSlot() + " active again.")));
-        if (geraet.aktiverSlot().equals(Enchilada.SLOT)) p.add(hinweis("warn", androidAufA(geraet)));
-    }
-
-    /** Slot a is active: the system there is replaced; what that means for Android. */
-    static String androidAufA(Geraet g) {
-        return "<b>Slot a is the active slot.</b> If Android runs there now, the installation replaces it. Slot b then holds the"
-                + " Android from before its last system update; " + (g.var("slot-successful:_b").equalsIgnoreCase("yes")
-                ? "the bootloader has marked it as started successfully, so it should start with empty storage."
-                : "the bootloader has <b>not</b> marked it as started successfully: Android may not start any more afterwards.");
+        if (geraet.aktiverSlot().equals(Enchilada.SLOT)) p.add(hinweis("warn",
+                "<b>Slot a is the active slot.</b> If Android runs there now, the installation replaces it. Before anything is written, the"
+                + " installer image checks whether slot b holds a complete Android."));
     }
 
     private void entsperreOp6() {
@@ -837,6 +832,14 @@ public final class Gui {
                 + (b > 0 ? " \u00b7 " + Hilfe.groesse(b) + ", " + zahl(in.get("rootfs.used")) * 100 / b + " % used" : "") : "not installed")));
         if (in.containsKey("battery.percent")) k.add(grau("Battery: " + in.get("battery.percent") + " %"));
         p.add(k);
+        if (a.lage.slots != null) {
+            JPanel sl = karte("What lies on the slots");
+            for (SlotLeser.Inhalt x : a.lage.slots.values()) sl.add(grau(umbruch("Slot " + x.slot() + ": " + x.text())));
+            p.add(sl);
+            boolean weg = SlotLeser.androidGehtVerloren(a.lage.slots);
+            p.add(hinweis(weg ? "fehler" : a.lage.slots.get("b").vollstaendig() ? "info" : "warn",
+                    esc(String.join("\n", SlotLeser.urteil(a.lage.slots))).replace("\n", "<br>")));
+        }
         if (!a.neu() || !altesRootfs()) return;
         JPanel d = karte("Data of the installed system");
         ButtonGroup g = new ButtonGroup();
@@ -1195,6 +1198,7 @@ public final class Gui {
         }
         a.pinDatei = a.pin != null ? Path.of("-") : null;
         a.telefon = geraet.serial();
+        a.androidErsetzen = op6() && a.lage.slots != null && SlotLeser.androidGehtVerloren(a.lage.slots);
         p.add(ueberschrift("Summary"));
         p.add(unter("Please check. Nothing is written before \u201c" + (a.neu() ? "Install" : "Repair") + "\u201d."));
         JPanel k = karte("Plan");
@@ -1390,6 +1394,7 @@ public final class Gui {
             else Enchilada.starteInstallerImage(fb, jetzt, t.installer(), a, meldung());
             Geraet g = Enchilada.geraet(fb, a.arbeit, meldung());
             Enchilada.pruefeModell(g.inhalt());
+            a.lage.slots = SlotLeser.beide(SlotLeser.telefon(new Telefon(fb, a.arbeit.resolve("uebertragung"), meldung()), meldung()), meldung());
             return g;
         }, g -> {
             geraet = g;

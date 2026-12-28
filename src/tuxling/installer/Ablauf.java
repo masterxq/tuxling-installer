@@ -880,9 +880,12 @@ public final class Ablauf {
 
     static String zeit() { return LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")); }
 
+    /** Length of a second in the pauses between two looks at the phone; the tests shorten it. */
+    static final long SEKUNDE = Long.getLong("tuxling.second", 1000);
+
     static void pause(int s) throws IOException {
         try {
-            Thread.sleep(s * 1000L);
+            Thread.sleep(s * SEKUNDE);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("interrupted");

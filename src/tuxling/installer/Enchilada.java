@@ -181,7 +181,9 @@ final class Enchilada {
         if (a.neu() && a.userdataBytes() >= 0)
             w.add("If the size of userdata changes, Android starts with empty storage (userdata is erased)");
         if (a.neu() && a.sauber) w.add("--clean: the file system in linux is created anew, all data in it is gone");
-        if (g != null && !g.userspace() && g.aktiverSlot().equals("a") && !g.var("slot-successful:_b").equalsIgnoreCase("yes"))
+        if (a.lage.slots != null) {
+            if (SlotLeser.androidGehtVerloren(a.lage.slots)) w.addAll(SlotLeser.urteil(a.lage.slots));
+        } else if (g != null && !g.userspace() && g.aktiverSlot().equals("a") && !g.var("slot-successful:_b").equalsIgnoreCase("yes"))
             w.add("Slot a is active and slot b is not marked as started successfully: if Android is on slot a, it is gone afterwards");
         w.add("Android: turn off automatic system updates, an update writes to slot a and overwrites tuxling");
         return w;
@@ -334,6 +336,11 @@ final class Enchilada {
             log.info("Content: table " + inhalt.getOrDefault("gpt.layout", "?") + ", partition linux "
                     + inhalt.getOrDefault("rootfs.partition", "?") + ", root file system " + inhalt.getOrDefault("rootfs.version", "?")
                     + ", dtbo_a " + inhalt.getOrDefault("dtbo_a", "?"));
+            if (a.lage.slots == null) a.lage.slots = SlotLeser.beide(SlotLeser.telefon(t, log), log);
+            for (String x : SlotLeser.urteil(a.lage.slots)) log.info(x);
+            if (SlotLeser.androidGehtVerloren(a.lage.slots) && !a.androidErsetzen && !a.ohneAndroid && !a.lage.slotGeaendert())
+                throw new Ablauf.Abbruch(Ablauf.PRUEFUNG, "the only Android that can start is on slot a and would be lost: --replace-android"
+                        + " to go on (nothing written)");
             Map<String, String> fw = Telefon.schluessel(t.fb.oem(900, "firmware"));
             List<String> anders = new ArrayList<>();
             for (var e : fw.entrySet())

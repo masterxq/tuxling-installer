@@ -115,6 +115,8 @@ public final class Main {
               --clean                 create the file system in linux anew (default: keep user data)
               --no-backup             do not back up the old root file system as tar.gz first (default: backup to
                                       --backup FOLDER or <work>/backups)
+              --replace-android       go on although the only Android that can start is on slot a (before the first
+                                      write both slots are read: boot image, system and vendor)
               --copy-firmware         copy the firmware from slot b to a, only when the bootloader reports slot a
                                       as not bootable (with a confirmation)
 
@@ -238,6 +240,7 @@ public final class Main {
                 case "--backup-partitions" -> a.sicherungPartitionen = new LinkedHashSet<>(liste(wert(args, ++i, x)));
                 case "--clean" -> a.sauber = true;
                 case "--no-backup" -> a.ohneSicherung = true;
+                case "--replace-android" -> a.androidErsetzen = true;
                 case "--copy-firmware" -> a.firmwareKopieren = true;
                 case "--yes" -> a.ja = true;
                 case "--json" -> a.json = true;
@@ -260,8 +263,8 @@ public final class Main {
         if (befehl == null) throw new IllegalArgumentException("command missing (--help)");
         if (befehl.equals("images")) return images(a, aus);
         if (!a.modell.equals("lisbon") && !Enchilada.ist(a)) throw new IllegalArgumentException("model " + a.modell + " is not supported");
-        if (!Enchilada.ist(a) && (a.sauber || a.ohneSicherung || a.firmwareKopieren))
-            throw new IllegalArgumentException("--clean, --no-backup, --copy-firmware only with --model enchilada");
+        if (!Enchilada.ist(a) && (a.sauber || a.ohneSicherung || a.firmwareKopieren || a.androidErsetzen))
+            throw new IllegalArgumentException("--clean, --no-backup, --copy-firmware, --replace-android only with --model enchilada");
         if (a.ohneAndroid && a.androidGib != null) throw new IllegalArgumentException("--android-gib or --no-android");
         if (a.pinDatei != null) a.pin = geheim(a.pinDatei);
         if (!debsGesetzt && Files.isDirectory(a.arbeit.resolve("debs"))) a.debs = a.arbeit.resolve("debs");
@@ -289,11 +292,20 @@ public final class Main {
                     Dateien.Befund st = Enchilada.ist(a) ? null : Dateien.stock(a.stock, a.arbeit);
                     if (st != null) dateien.add(st);
                 }
+                Map<String, SlotLeser.Inhalt> slots = Enchilada.ist(a) && g.userspace()
+                        ? SlotLeser.beide(SlotLeser.telefon(new Telefon(fb, a.arbeit.resolve("uebertragung"), Meldung.STILL), Meldung.STILL), Meldung.STILL) : null;
                 boolean dateiFehler = dateien.stream().anyMatch(Dateien.Befund::fehler);
                 if (a.json) {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("phone", g.serial());
                     m.put("installer_image", g.userspace());
+                    if (slots != null) {
+                        Map<String, Object> sl = new LinkedHashMap<>();
+                        for (SlotLeser.Inhalt x : slots.values())
+                            sl.put(x.slot(), new LinkedHashMap<String, Object>(Map.of("content", x.art().name().toLowerCase(java.util.Locale.ROOT),
+                                    "complete", x.vollstaendig(), "system", x.system(), "vendor", x.vendor(), "text", x.text())));
+                        m.put("slots", sl);
+                    }
                     m.put("variables", new LinkedHashMap<String, Object>(g.vars()));
                     if (g.userspace()) m.put("content", new LinkedHashMap<String, Object>(g.inhalt()));
                     else m.put("deviations", new ArrayList<Object>(Ablauf.pruefeBootloader(g, a.modell)));
@@ -306,6 +318,10 @@ public final class Main {
                     aus.println(Json.schreibe(m));
                 } else {
                     for (String z : Enchilada.ist(a) ? Enchilada.beschreibung(g) : Ablauf.beschreibung(g, e)) aus.println(z);
+                    if (slots != null) {
+                        for (SlotLeser.Inhalt x : slots.values()) aus.println("  Slot " + x.slot() + ": " + x.text());
+                        for (String z : SlotLeser.urteil(slots)) aus.println("  " + z);
+                    }
                     if (!g.userspace()) for (String z : Ablauf.pruefeBootloader(g, a.modell)) aus.println("DEVIATION: " + z);
                     for (Dateien.Befund b : dateien) aus.println((b.fehler() ? "FILE ERROR: " : b.stufe().equals(Dateien.WARNUNG) ? "FILE WARNING: " : "File: ") + b.feld() + ": " + b.text());
                 }
