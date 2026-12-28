@@ -9,7 +9,7 @@ Section: utils
 Priority: optional
 Homepage: https://github.com/masterxq/tuxling-installer
 Description: installs tuxling (Linux) on a phone from the PC
- Graphical assistant and command line that install tuxling on the Moto G60s
+ Graphical assistant and command line that install tuxling on the Moto G60s and the OnePlus 6
  (lisbon) and the OnePlus 6 (enchilada) over USB: it checks the phone, writes
  firmware, stock data, root file system and boot image and brings the phone
  up to date after its first start.

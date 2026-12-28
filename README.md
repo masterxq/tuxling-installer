@@ -9,8 +9,11 @@ slot, the stock data Linux needs to `vendor_boot_<slot>` (from the Android of th
 package), the root file system in checked chunks and the settings, and last the boot image. After the first start
 the phone updates itself through this PC (apt through a proxy of the installer on the USB network of the phone; the
 network setup of the PC is not changed). Data of the device (calibration, IMEI, camera EEPROM) stays where it is; the
-phone reads it itself. On the OnePlus 6 the newest Android stays and
-tuxling gets the other slot.
+phone reads it itself.
+
+On the OnePlus 6 the newest Android stays and tuxling gets the other slot. The installer image starts from memory, no
+firmware is written and no stock package is needed: tuxling takes the firmware from the Android on the phone at its
+first start. Without a phone in fastboot mode the assistant says how to get there.
 
 ## Download and start
 Debian and Ubuntu: `sudo apt install ./tuxling-installer_<version>_all.deb` from the
@@ -19,8 +22,8 @@ assistant) or `tuxling-installer --help` (command line). Other distributions: un
 `tuxling-installer-<version>-linux.tar.gz` (the program, not the source) and run `./tuxling-installer`; it needs
 Java 21 or newer, `fastboot` and udev rules that give the user access to fastboot devices.
 
-The installer also needs the phone side of a tuxling release: the tuxling package `tuxling-lisbon-<version>.zip`
-(installer image, boot image and root file system archive with their checksums). It offers the releases of
+The installer also needs the phone side of a tuxling release: the tuxling package
+`tuxling-<model>-<version>.zip` (installer image, boot image and root file system archive with their checksums). It offers the releases of
 https://github.com/masterxq/tuxling-image, downloads the chosen one once to `~/tuxling-installer/images` and checks
 it against the sha256 of the release; a package file of your own works as well. On the Moto G60s it needs the stock
 data too, either from the Android on the phone or from the

@@ -1,4 +1,4 @@
-Installs tuxling (Linux) on the Moto G60s from a PC. How to use it: [README](README.md) and [docs/usage.md](docs/usage.md).
+Installs tuxling (Linux) on the Moto G60s and the OnePlus 6 from a PC. How to use it: [README](README.md) and [docs/usage.md](docs/usage.md).
 
 ## Which file do I need?
 
