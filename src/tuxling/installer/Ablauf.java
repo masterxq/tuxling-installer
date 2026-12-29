@@ -881,7 +881,7 @@ public final class Ablauf {
         }
         if (a.userdataLoeschen) {
             log.status("Erasing metadata and userdata (Android starts like new) …", 1, 3);
-            if (Enchilada.ist(a)) Enchilada.loescheUserdata(fb, log);
+            if (Enchilada.ist(a)) Enchilada.leereAndroidDaten(fb, g, a, log);
             else {
                 fb.erase("metadata");
                 fb.erase("userdata");

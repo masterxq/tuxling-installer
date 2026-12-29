@@ -1393,6 +1393,8 @@ public final class Gui {
         z.modell = a.modell;
         z.warteSekunden = a.warteSekunden;
         z.userdataLoeschen = a.userdataLoeschen;
+        z.tuxling = a.tuxling;
+        z.installerImage = a.installerImage;
         z.slot = android;
         return z;
     }

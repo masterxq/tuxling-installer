@@ -513,6 +513,8 @@ final class Enchilada {
                 if (stand.isEmpty() || stand.equals("empty") || stand.equals("no-filesystem") || stand.startsWith("foreign"))
                     log.warnung("no tuxling root file system in the partition linux (" + stand + "): repair writes only dtbo_" + a.slot + " and boot_" + a.slot);
             }
+            // also after an earlier run that left userdata erased
+            legeAndroidDatenAn(t, inhalt, log);
             // ---- dtbo, boot image, end
             st.schritt(nr, "running");
             for (String z : t.fb.oem(120, "dtbo-leeren")) log.info("  " + z);
@@ -549,7 +551,48 @@ final class Enchilada {
     /** enchilada-gpt ends userdata where linux starts, on the next MiB boundary: up to 1 MiB more than asked for. */
     static boolean passt(long ist, long gewuenscht) { return ist >= gewuenscht && ist < gewuenscht + (1L << 20); }
 
-    /** In the bootloader after a change of the table: the old userdata file system is cut, Android formats it anew. */
+    /**
+     * Creates the file system of an erased userdata: OxygenOS does not do it and would not start. An installer image
+     * without this command (no android.data in its content) is named, nothing is written then.
+     */
+    static void legeAndroidDatenAn(Telefon t, Map<String, String> inhalt, Meldung log) throws IOException {
+        String d = inhalt.getOrDefault("android.data", "");
+        if (d.equals("empty")) for (String z : t.fb.oem(600, "android-daten")) log.info("  " + z);
+        else if (d.isEmpty()) log.warnung("this installer image cannot create the storage of Android: if userdata was erased, Android does not start");
+        else if (d.equals("other")) log.warnung("userdata holds no ext4 of Android and is not empty, it stays as it is");
+    }
+
+    /**
+     * Back to Android after a changed partition table: erase userdata, create its file system in the installer image
+     * (on the active slot: it starts only on a slot with an empty dtbo), back into the bootloader.
+     */
+    static void leereAndroidDaten(Fastboot fb, Geraet g, Auftrag a, Meldung log) throws IOException {
+        Path image = a.tuxling == null && a.installerImage == null ? null : Dateien.teile(a, log).installer();
+        if (image == null)
+            throw new Ablauf.Abbruch(Ablauf.AUFRUF, "--erase-userdata needs the installer image, it creates the storage of Android:"
+                    + " --tuxling or --installer-image (nothing erased)");
+        String ziel = a.slot;
+        a.slot = null;
+        try {
+            // model and commands of the image are checked before the erase
+            starteInstallerImage(fb, g, image, a, log);
+            Telefon t = new Telefon(fb, a.arbeit.resolve("uebertragung"), log);
+            Map<String, String> inhalt = t.inhalt();
+            pruefeModell(inhalt);
+            if (!inhalt.containsKey("android.data"))
+                throw new Ablauf.Abbruch(Ablauf.PRUEFUNG, "this installer image cannot create the storage of Android, take a newer one (nothing erased)");
+            neuInDenLader(fb, a);
+            loescheUserdata(fb, log);
+            starteInstallerImage(fb, g, image, a, log);
+            legeAndroidDatenAn(t, t.inhalt(), log);
+            neuInDenLader(fb, a);
+            a.lage.userdataAlt = false;
+        } finally {
+            a.slot = ziel;
+        }
+    }
+
+    /** In the bootloader after a change of the table: the old userdata file system is cut. */
     static void loescheUserdata(Fastboot fb, Meldung log) throws IOException {
         log.info("bootloader: erase userdata");
         fb.erase("userdata");
