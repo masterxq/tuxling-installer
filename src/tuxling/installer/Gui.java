@@ -1168,8 +1168,12 @@ public final class Gui {
         JPanel k = karte("Phone");
         k.add(feldZeile("Phone name", nameFeld));
         k.add(grau("Reachable from the PC as " + nameFeld.getText() + ".local"));
-        k.add(feldZeile("PIN", pinFeld));
-        k.add(feldZeile("Repeat the PIN", pin2Feld));
+        if (Ablauf.pinBleibt(a, geraet.inhalt())) {
+            k.add(feldZeile("PIN", new JLabel(Ablauf.PIN_BLEIBT)));
+        } else {
+            k.add(feldZeile("PIN", pinFeld));
+            k.add(feldZeile("Repeat the PIN", pin2Feld));
+        }
         p.add(k);
                 JPanel s2 = karte("SSH");
         sshAn.setOpaque(false);
@@ -1190,6 +1194,8 @@ public final class Gui {
 
     private boolean einstellungenGueltig() {
         a.name = nameFeld.getText().trim().isEmpty() ? null : nameFeld.getText().trim();
+        // typed before the choice changed to keeping the data
+        if (Ablauf.pinBleibt(a, geraet.inhalt())) { pinFeld.setText(""); pin2Feld.setText(""); }
         String pin = new String(pinFeld.getPassword());
         pin2 = new String(pin2Feld.getPassword());
         if (!pin.equals(pin2)) { fehler("The PINs do not match."); return false; }

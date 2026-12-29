@@ -498,7 +498,7 @@ public final class Ablauf {
             }
             if (!zuGross.isEmpty()) throw new Abbruch(PRUEFUNG, "images larger than the partition: " + String.join(", ", zuGross));
             List<Aktualisierung.Deb> debs = a.neu() ? Aktualisierung.debs(a.debs, log) : List.of();
-            String einstellungen = a.neu() && hatEinstellungen(a) ? einstellungen(a, t.fb.serial, debs) : null;
+            String einstellungen = a.neu() && hatEinstellungen(a) ? einstellungen(a, t.fb.serial, debs, inhalt, log) : null;
             long userdata = a.neu() ? a.userdataBytes() : -1;
             if (userdata >= 0) {
                 long max = Long.parseLong(inhalt.getOrDefault("gpt.max_userdata_bytes", "0"));
@@ -564,7 +564,7 @@ public final class Ablauf {
                 st.schritt(nr++, "ok");
                 if (einstellungen != null) {
                     st.schritt(nr, "running");
-                    for (String z : t.einstellungen(einstellungen)) log.info("  " + z);
+                    if (!einstellungen.isEmpty()) for (String z : t.einstellungen(einstellungen)) log.info("  " + z);
                     st.schritt(nr++, "ok");
                 }
             }
@@ -681,6 +681,26 @@ public final class Ablauf {
         p.add("Update after the first start through this PC (USB, HTTP proxy of the installer): " + String.join(", ", was));
         return p;
     }
+
+    /**
+     * Whether the phone keeps its PIN: keyhold is set up in the installed system (rootfs.keyhold of oem inhalt) and its data
+     * stays. The root file system then brings the PIN along, and one from here would never be valid.
+     */
+    static boolean pinBleibt(Auftrag a, Map<String, String> inhalt) {
+        return a.neu() && !a.sauber && "yes".equals(inhalt.get("rootfs.keyhold"))
+                && (a.userdataBytes() < 0 || Long.toString(a.userdataBytes()).equals(inhalt.get("gpt.userdata_bytes")));
+    }
+
+    /** The settings of a run; einstellungen() without the PIN when the phone keeps the one it has. */
+    static String einstellungen(Auftrag a, String serial, List<Aktualisierung.Deb> debs, Map<String, String> inhalt, Meldung log)
+            throws IOException {
+        String e = einstellungen(a, serial, debs);
+        if (!pinBleibt(a, inhalt)) return e;
+        log.info(PIN_BLEIBT + (a.pin != null ? " The given one is not used." : ""));
+        return a.pin == null ? e : e.replaceFirst("(?m)^pin=.*\n", "");
+    }
+
+    static final String PIN_BLEIBT = "Your PIN stays as it is.";
 
     /**
      * key=value text for oem einstellungen, with the update order; also the check of the settings before anything is

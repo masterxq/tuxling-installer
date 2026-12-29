@@ -1,0 +1,134 @@
+{
+  "id": "keymaster-laufzeit",
+  "titel": "Security chip: Keymaster HAL, its libraries, versions for the TEE",
+  "standard": true,
+  "dateien": [
+    {
+      "quelle": "ext4:vendor_a:/bin/hw/android.hardware.keymaster@4.1-service.trustonic",
+      "ziel": "fingerabdruck/keymaster/bin/hw/android.hardware.keymaster@4.1-service.trustonic",
+      "modus": "755",
+      "sha256": {
+        "S3RLS32.114-25-13": "105e41fbd29b3a04243877c578bcb49015a24432cf96f3b42778bf860d3b1e7c"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/android.hardware.keymaster@3.0.so",
+      "ziel": "fingerabdruck/keymaster/lib64/android.hardware.keymaster@3.0.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "bfcda10b9bb4f9cf174c32130cb416e14801b1f932bcebf14112f9bc38e0e478"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/android.hardware.keymaster@4.0.so",
+      "ziel": "fingerabdruck/keymaster/lib64/android.hardware.keymaster@4.0.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "8b7a33c4b1272a449edbf94c40efc2a34bde54fa176072ed9fcb1d171803dd44"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/android.hardware.keymaster@4.1.so",
+      "ziel": "fingerabdruck/keymaster/lib64/android.hardware.keymaster@4.1.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "446c021dc018069a5d9589c0355cc8c31af6081b99f6336dd21b13732b303a99"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/libcppbor_external.so",
+      "ziel": "fingerabdruck/keymaster/lib64/libcppbor_external.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "512f1678641163c6d57f9c64229f71be3d144427d2bb3e511bedc15fdcc759ba"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/libcppcose_rkp.so",
+      "ziel": "fingerabdruck/keymaster/lib64/libcppcose_rkp.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "44c3f0491d099e0a7eb856602a7cf584f3fd8765e1ef338d56827c77a97173d0"
+      }
+    },
+    {
+      "quelle": "ramdisk:boot.img:system/lib64/libcrypto.so",
+      "ziel": "fingerabdruck/keymaster/lib64/libcrypto.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "8cd783ce5e620b06607101ef69186bc623c88f8ff3c5799db34b01612b2688a0"
+      }
+    },
+    {
+      "quelle": "ramdisk:boot.img:system/lib64/libhardware.so",
+      "ziel": "fingerabdruck/keymaster/lib64/libhardware.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "c6dbe2e2ff893b4f842fae26f4ded811cf07b011ac32e4dc2702565136c35b74"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/libkeymaster4.so",
+      "ziel": "fingerabdruck/keymaster/lib64/libkeymaster4.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "bf067d43f238c8996bab425a7e156ccce8db1dd0069e8a0a7290f5ed53f229ef"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/libkeymaster41.so",
+      "ziel": "fingerabdruck/keymaster/lib64/libkeymaster41.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "f0b32bbc53c5f99ef3fe5b5dcb0e6e5dd1a03bfbbeffa74d1fe640f3b2938484"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/libkeymaster4_1support.so",
+      "ziel": "fingerabdruck/keymaster/lib64/libkeymaster4_1support.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "9b40a8544bbd0765da34121d0c0251d77fd0b5bbd3c82e1e7d0025af294a42f4"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/libkeymaster4support.so",
+      "ziel": "fingerabdruck/keymaster/lib64/libkeymaster4support.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "96f61d66991e903f2f1611243f0570cd204de38e1cf9d852fb417e9547c5ba07"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/libkeymaster_messages.so",
+      "ziel": "fingerabdruck/keymaster/lib64/libkeymaster_messages.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "d5b1a26bf35e8a7946986cc9ce3b786af36d3983ef7442cece98449abd05a3a3"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/libkeymaster_portable.so",
+      "ziel": "fingerabdruck/keymaster/lib64/libkeymaster_portable.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "9f59b5446f18a3a370e7daa8a49d602fbb96001a3300e140efc4c36116183903"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/libpuresoftkeymasterdevice.so",
+      "ziel": "fingerabdruck/keymaster/lib64/libpuresoftkeymasterdevice.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "47d17da7490cc6e4d6bc1085eb08a1fb650fdc052a5f620cf3b3407f345cc024"
+      }
+    },
+    {
+      "quelle": "ext4:vendor_a:/lib64/libsoft_attestation_cert.so",
+      "ziel": "fingerabdruck/keymaster/lib64/libsoft_attestation_cert.so",
+      "sha256": {
+        "S3RLS32.114-25-13": "e8294bcf414d0536bede6fbe0cfab2c86e13fecb887efe22e654fba9e75b39cf"
+      }
+    },
+    {
+      "quelle": "abbild:vbmeta.img",
+      "ziel": "fingerabdruck/keymaster/vbmeta.img",
+      "sha256": {
+        "S3RLS32.114-25-13": "6c3d46ba75351f9d750225e894454fc0689a98debb3e5fc92a6a8a060816ee97"
+      }
+    },
+    {
+      "quelle": "abbild:vbmeta_system.img",
+      "ziel": "fingerabdruck/keymaster/vbmeta_system.img",
+      "sha256": {
+        "S3RLS32.114-25-13": "2274ffa28dfcf27ec06df4ae26a0d7c3212b9c4d4e5792453042a52d757c246c"
+      }
+    }
+  ]
+}

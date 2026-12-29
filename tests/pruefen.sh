@@ -72,7 +72,7 @@ STUBEOF
 chmod 755 "$W"/bin/*
 cp "$KAL" "$W/calibrations.tar.gz" || { echo "  ERROR: calibration archive $KAL"; fehler=$((fehler + 1)); }
 python3 -I - "$W" "$JAR" "$STOCK" "$P/tests/fake-fastboot.sh" "$TUXLING" <<'PYEOF' || fehler=$((fehler + 1))
-import hashlib, json, os, shutil, socket, struct, subprocess, sys, time
+import hashlib, json, os, shutil, socket, struct, subprocess, sys, tarfile, time
 W, JAR, STOCK, FAKE, TUXLING = sys.argv[1:6]
 ok = True
 M = 1 << 20
@@ -283,6 +283,21 @@ check("new: boot_a = boot image", sha(t.devs["boot_a"], os.path.getsize(boot)) =
 vb = open(t.devs["vendor_boot_a"], "rb").read(4096).split(b"\0")[0].decode(errors="replace")
 check("new: vendor_boot_a with stock data 25-13 and calibrations",
       vb.startswith("LISBON-STOCK 1") and "stock=S3RLS32.114-25-13" in vb and "kamera-tunings" in vb and "sprachparameter" in vb, vb)
+km = json.load(open("res/komponenten/keymaster-laufzeit.json"))["dateien"]
+with open(t.devs["vendor_boot_a"], "rb") as f:
+    f.seek(4096)
+    try:
+        nutz = {i.name: i.mode for i in tarfile.open(fileobj=f, mode="r|")}
+    except tarfile.TarError as e:
+        nutz = {}
+with open(t.devs["vendor_boot_a"], "rb") as f:
+    f.seek(4096)
+    manifest = tarfile.open(fileobj=f, mode="r|").next()
+    f.seek(4096 + 512)
+    manifest = f.read(manifest.size).decode().splitlines()
+check("new: 18 files for the security chip in the stock data, as described",
+      len(km) == 18 and all("%s  %s" % (d["sha256"][FASSUNG], d["ziel"]) in manifest
+                            and nutz.get(d["ziel"]) == int(d.get("modus", "644"), 8) for d in km), nutz)
 check("new: slot b unchanged", {p: sha(f) for p, f in t.devs.items() if p.endswith("_b")} == vorher_b)
 check("new: root file system arrived byte for byte (2 chunks)", os.path.exists(t.ziel) and sha(t.ziel) == sha(rootfs) and "chunk 2/2" in out)
 m = os.path.join(t.mp, "mobian")
@@ -403,6 +418,21 @@ check("package: the running installer image is not the chosen one: replaced thro
       rc == 0 and "it is replaced" in out and lkz[:1] == ["FLASH boot_a %s %d" % (sha(inst2), os.path.getsize(inst2))], (lkz, out))
 check("package: root file system from the zip byte for byte, boot_a = boot image of the package",
       sha(t.ziel) == sha(rootfs2) and sha(t.devs["boot_a"], os.path.getsize(boot)) == sha(boot), out)
+# ---- keyhold is set up on the phone: its PIN stays, whatever is given
+def schatten():
+    return open(os.path.join(m, "etc/shadow")).read()
+s0 = schatten()
+os.makedirs(os.path.join(m, "var/lib/keyhold/accounts"))
+open(os.path.join(m, "var/lib/keyhold/accounts/1000"), "w").close()
+args = ["install", "--tuxling", pkg, "--stock", STOCK, "--no-calibrations", "--no-upgrade", "--pin-file", os.path.join(W, "pin"), "--yes"]
+rc, out, fb = lauf("keyhold-pin", t, "image", LK, args)
+check("keyhold: only a PIN given: the PIN stays, all steps done", rc == 0 and schatten() == s0 and "Your PIN stays as it is. The given one" in out
+      and ["oem", "einstellungen"] not in fb_befehle(fb), out)
+rc, out, fb = lauf("keyhold-name", t, "image", LK, args + ["--name", "tuxling-0002"])
+check("keyhold: the other settings are written", rc == 0 and schatten() == s0 and open(os.path.join(m, "etc/hostname")).read() == "tuxling-0002\n", out)
+os.remove(os.path.join(m, "var/lib/keyhold/accounts/1000"))
+rc, out, fb = lauf("keyhold-weg", t, "image", LK, args)
+check("without keyhold the PIN is set as before", rc == 0 and schatten() != s0 and "Your PIN stays" not in out, out)
 kaputt = os.path.join(W, "kaputt.zip")
 shutil.copy(pkg, kaputt)
 with open(kaputt, "r+b") as f:

@@ -183,6 +183,9 @@ All switches: `--help`. Every decision of the assistant has a switch; secrets (P
 what the user waits for, `stopped` with the state report). Exit codes: 0 good, 1 error, 2 usage, 3 no phone, 4 check
 failed, 5 not confirmed, 6 the phone reports an error.
 
+PIN: a phone that has keyhold set up keeps its PIN when its data stays. The assistant then says "Your PIN stays as it is."
+instead of asking, and `--pin-file` is not used.
+
 ## OnePlus 6 (`--model enchilada`)
 ```sh
 $J --model enchilada check                       # abl: unlocked, product, slots with slot-unbootable/-successful/-retry-count

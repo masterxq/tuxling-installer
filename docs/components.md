@@ -21,7 +21,12 @@ mode 644 or 755. The same inputs give a byte-identical image, from the zip file 
 | `sprachparameter` | calibration archive | `sprache/parameter.bin` |
 | `sensor-einstellungen` | vendor `/etc/motorola/sensors/mot_sensor_settings.json` | `sensoren/mot_sensor_settings.json` |
 | `gnss-laufzeit` | ramdisk of `boot.img`: `system/bin/linker64`, `system/lib64/{ld-android,libc,libm,libdl,libc++}.so`; vendor `/lib64/libmnl.so`, `/etc/MNL_Config.xml` | `gnss/system/...`, `gnss/vendor/...` |
+| `keymaster-laufzeit` | vendor: Keymaster HAL and 13 libraries; ramdisk of `boot.img`: `system/lib64/{libcrypto,libhardware}.so`; `vbmeta.img`, `vbmeta_system.img` | `fingerabdruck/keymaster/{bin/hw,lib64}/`, `fingerabdruck/keymaster/*.img` |
 | `fingerabdruck-laufzeit` | ramdisk of `boot.img` (bionic and base libraries), system `/system/lib64/libgatekeeper.so`, vendor: TEE daemon and client libraries, fingerprint HAL and its libraries, `/app/mcRegistry/*` (trusted apps and drivers), sensor detection `fpc_ident` | `fingerabdruck/system/...`, `fingerabdruck/vendor/...` |
+
+PIN and keys in the security chip (keyhold) need `keymaster-laufzeit` and run in the root of `fingerabdruck-laufzeit`. A phone
+that was installed without it takes the same files from its own Android; the list of the phone side is
+`devices/lisbon/fingerabdruck/files/usr/lib/lisbon/keymaster.files` in tuxling-base.
 
 The exact file list with checksums is in `res/komponenten/<id>.json`.
 
