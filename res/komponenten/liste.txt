@@ -7,3 +7,4 @@ sprachparameter
 sensor-einstellungen
 gnss-laufzeit
 fingerabdruck-laufzeit
+keymaster-laufzeit

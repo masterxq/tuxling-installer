@@ -52,6 +52,7 @@ kept after the switch to the root file system). Paths in the payload are relativ
 | `sensoren/mot_sensor_settings.json` | `sensor-einstellungen` | thresholds of the motion gestures, passed to the sensor hub |
 | `gnss/` | `gnss-laufzeit` | root tree of the positioning (bionic, vendor library, configuration) |
 | `fingerabdruck/` | `fingerabdruck-laufzeit` | root tree of the fingerprint runtime (bionic, TEE client, trusted apps) |
+| `fingerabdruck/keymaster/` | `keymaster-laufzeit` | Keymaster HAL with its libraries, and the vbmeta images with the versions it tells the TEE |
 
 The kernel finds firmware through `firmware_class.path=/run/lisbon-stock/firmware` on the command line. If a
 component is missing, the part that needs it runs without it (general values or off); nothing else is affected.
@@ -72,7 +73,7 @@ call carries `-s <serial>`.
 | `flash boot_<s>` | a boot image (`ANDROID!`), own slot only |
 | `flash <fw>_<s>` (md1img, scp, sspm, spmfw, tee, dtbo, gz, audio_dsp, cam_vpu1-3, logo, vbmeta, vbmeta_system, lk) | own slot only, raw images only (no sparse), read back after the write |
 | `flash vendor_boot_<s>` | stock data after section 1, header checked before and after the write |
-| `oem inhalt` | `key=value`: `slot`, `installer`, `vendor_boot_<x>.stock`/`.components` (or `missing`, `empty`), `size.<p>_<x>`, `size.<p>` of every partition without slot suffix, `gpt.*`, `rootfs.location` (`behind-userdata`, `none`, ...), `rootfs.version` (`empty`, `no-filesystem`), `rootfs.kernel`, `rootfs.bytes`, `rootfs.used`, `battery.percent`, `battery.mv` |
+| `oem inhalt` | `key=value`: `slot`, `installer`, `vendor_boot_<x>.stock`/`.components` (or `missing`, `empty`), `size.<p>_<x>`, `size.<p>` of every partition without slot suffix, `gpt.*`, `rootfs.location` (`behind-userdata`, `none`, ...), `rootfs.version` (`empty`, `no-filesystem`), `rootfs.kernel`, `rootfs.bytes`, `rootfs.used`, `rootfs.keyhold` (`yes`: the PIN of the user is kept by keyhold and survives an installation that keeps the data), `battery.percent`, `battery.mv` |
 | `oem lesen <p> <offset> <bytes>` + `get_staged` | read a range (not userdata, metadata; at most 256 MiB per call; also names with upper case letters such as `utagsBackup`) |
 | `oem pruefsumme <p> <offset> <bytes>` | `sha256=` of a range |
 | `oem kopieren <fw> <bytes> <sha256>` | firmware from the other slot to the own one, with checksum |

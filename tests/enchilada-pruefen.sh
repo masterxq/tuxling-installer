@@ -361,6 +361,18 @@ if TEIL == "cli":
 
     # ---- installation from a tuxling package (one zip with the three parts and their checksums)
     os.remove(os.path.join(m, "neu.bin"))
+    # keyhold is set up on the phone: its PIN stays as long as the data does
+    os.makedirs(os.path.join(m, "var/lib/keyhold/accounts"))
+    open(os.path.join(m, "var/lib/keyhold/accounts/1000"), "w").close()
+    pinzeile = lambda: [x for x in open(os.path.join(m, "etc/shadow")).read().splitlines() if x.startswith("mobian:")][0]
+    args = ["install", "--tuxling", PAKET, "--no-backup", "--pin-file", pin, "--yes"]
+    rc, out, fb = lauf("keyhold", t, "lk", lk_vars(aktiv="a", linux=True), args)
+    check("keyhold: the PIN stays, the given one is not used", rc == 0 and "Your PIN stays as it is." in out and pinzeile().split(":")[1] == "$6$x"
+          and os.path.exists(os.path.join(m, "var/lib/keyhold/accounts/1000")), out)
+    rc, out, fb = lauf("keyhold-neu", t, "lk", lk_vars(aktiv="a", linux=True), args + ["--clean"])
+    check("keyhold: --clean: the PIN is set", rc == 0 and "Your PIN stays" not in out and pinzeile().split(":")[1] != "$6$x", out)
+    shutil.rmtree(os.path.join(m, "var/lib/keyhold"))
+    os.remove(os.path.join(m, "neu.bin"))
     rc, out, fb = lauf("paket", t, "lk", lk_vars(aktiv="a", linux=True), [
         "install", "--tuxling", PAKET, "--no-backup", "--yes"])
     check("package: rc 0, installer image of the package, boot_a and root file system written",
@@ -599,7 +611,7 @@ if TEIL == "gui":
             "click:Start the installer image", "see:not installed", "see:Slot b (recommended)", "see:Android on slot a is complete", "absent:Stock data", shot("inhalt"),
             "click:Slot a", "see:will load an update", shot("inhalt-neueres"), "click:Slot b", "absent:will load an update", "click:Next",
             "see:Split of the storage", "spin:9", shot("partitionen"), "click:Next", "see:Weiler", "click:Update the system",
-            "click:Next", "see:Phone name", shot("einstellungen"), "click:Next", "see:userdata (Android) 9 GiB", shot("zusammenfassung"),
+            "click:Next", "see:Phone name", "see:Repeat the PIN", "absent:Your PIN stays", shot("einstellungen"), "click:Next", "see:userdata (Android) 9 GiB", shot("zusammenfassung"),
             "click:Understood", "click:Install", "see:Written. The phone starts", shot("lauf")])
         g = t.zeigen()
         check("gui: installation on the stock table with 9 GiB for Android", rc == 0 and g.get("layout") == "linux"
@@ -610,10 +622,13 @@ if TEIL == "gui":
               and os.path.exists(os.path.join(t.mp, "neu.bin")) and {p: sha(f) for p, f in t.devs.items() if p.endswith("_a")} == slot_a)
         os.makedirs(os.path.join(t.mp, "home/mobian"), exist_ok=True)
         open(os.path.join(t.mp, "home/mobian/datei"), "w").write("nutzer\n")
+        os.makedirs(os.path.join(t.mp, "var/lib/keyhold/accounts"))
+        open(os.path.join(t.mp, "var/lib/keyhold/accounts/1000"), "w").close()
         gpt1 = t.zeigen()
         rc, out, fb = gui("gui-wieder", t, lk_vars(aktiv="a", linux=True), [
             "click:Next", "click:Next", "see:It reads both slots", "click:Start the installer image", "see:Keep my data", "see:Slot b (recommended)",
-            shot("inhalt-alt"), "click:Next", "see:The split stays", "click:Next", "see:Weiler", "click:Next", "see:Phone name", "click:Next",
+            shot("inhalt-alt"), "click:Next", "see:The split stays", "click:Next", "see:Weiler", "click:Next", "see:Phone name",
+            "see:Your PIN stays as it is.", "absent:Repeat the PIN", shot("pin-bleibt"), "click:Next",
             "see:user data stays", "click:Understood", "click:Install", "see:Written. The phone starts"])
         check("gui: again: data kept, table unchanged, backup made", rc == 0 and t.zeigen() == gpt1
               and lk_schreib(fb) == [B_INST, "AKTIV b", B_INST] and {p: sha(f) for p, f in t.devs.items() if p.endswith("_a")} == slot_a

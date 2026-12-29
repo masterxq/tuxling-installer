@@ -441,7 +441,7 @@ final class Enchilada {
                 if (userdata >= 0) sauber = true;
             }
             List<Aktualisierung.Deb> debs = a.neu() ? Aktualisierung.debs(a.debs, log) : List.of();
-            String einstellungen = a.neu() && Ablauf.hatEinstellungen(a) ? Ablauf.einstellungen(a, t.fb.serial, debs) : null;
+            String einstellungen = a.neu() && Ablauf.hatEinstellungen(a) ? Ablauf.einstellungen(a, t.fb.serial, debs, inhalt, log) : null;
             st.schritt(nr++, "ok");
 
             // ---- backup: device data always, the old root file system unless --no-backup
@@ -505,7 +505,7 @@ final class Enchilada {
                 st.schritt(nr++, "ok");
                 if (einstellungen != null) {
                     st.schritt(nr, "running");
-                    for (String z : t.einstellungen(einstellungen)) log.info("  " + z);
+                    if (!einstellungen.isEmpty()) for (String z : t.einstellungen(einstellungen)) log.info("  " + z);
                     st.schritt(nr++, "ok");
                 }
             } else {
