@@ -110,6 +110,9 @@ The phone updates itself right after the installation, with this PC as the only 
 - On the phone `tuxling-installer-update.service` runs apt through the proxy (update, upgrade, install of apps and own
   packages) and reports its progress, which the installer shows. The order is removed afterwards whatever the
   result; without the installer the phone keeps the state of the image and updates later through apt or Discover.
+- The OnePlus 6 does this always, also with `--no-upgrade` and without apps: it fetches the script for the tuning of its
+  cameras from GitHub and runs it (`update-camera-tuning` of the package tuxling-enchilada). Without it the cameras work
+  with neutral colours; `sudo update-camera-tuning` on the phone does it later.
 
 The app list comes from the package repository (`apps.list`), without network from the copy in the jar
 (`res/apps.list`): per line package, name, description, models, preselected (`yes`/`no`), separated by tabs. An

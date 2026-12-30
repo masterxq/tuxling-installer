@@ -569,6 +569,8 @@ if TEIL == "slots":
     rc, out, fb = lauf("nach-b", t, "lk", lk_vars(aktiv="a"), W_ARGS)
     check("target b: read on a, set-active b, erase userdata, everything on b", rc == 0
           and lk_schreib(fb) == [B_INST, "AKTIV b", B_INST, "ERASE userdata", B_INST], out + str(lk_schreib(fb)))
+    check("--no-upgrade without apps: the phone is still waited for (camera tuning)",
+          "waiting for the USB network of the phone" in out, out)
     check("target b: boot_b written, dtbo_b empty, root file system there", sha(t.devs["boot_b"], os.path.getsize(boot)) == sha(boot)
           and open(t.devs["dtbo_b"], "rb").read() == bytes(M) and os.path.exists(os.path.join(t.mp, "neu.bin")))
     check("target b: slot a, firmware and system of b unchanged", [p for p in gleich if sha(t.devs[p]) != alt[p]] == [])

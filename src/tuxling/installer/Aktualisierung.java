@@ -70,9 +70,12 @@ public final class Aktualisierung {
 
     private Aktualisierung() { }
 
-    /** Whether a run updates the phone afterwards. */
+    /**
+     * Whether a run updates the phone afterwards. The OnePlus 6 always asks for the installer: it fetches the script for
+     * the tuning of its cameras through the proxy (update-camera-tuning on the phone).
+     */
     public static boolean noetig(Auftrag a) {
-        return a.neu() && (a.upgrade || !a.pakete.isEmpty() || a.debs != null);
+        return a.neu() && (a.upgrade || !a.pakete.isEmpty() || a.debs != null || Enchilada.ist(a));
     }
 
     public static String neuesToken() {
