@@ -80,7 +80,7 @@ public final class Auftrag {
             else if (androidGib != null) { b.add("--android-gib"); b.add(androidGib.toString()); }
             if (!upgrade) b.add("--no-upgrade");
             if (updateWarten != 600) { b.add("--update-wait"); b.add(Long.toString(updateWarten)); }
-            if (!pakete.isEmpty()) { b.add("--apps"); b.add(String.join(",", pakete)); }
+            b.add("--apps"); b.add(pakete.isEmpty() ? "none" : String.join(",", pakete));
             if (!komponenten.isEmpty()) { b.add("--components"); b.add(String.join(",", komponenten)); }
             if (debs != null) { b.add("--debs"); b.add(debs.toString()); }
             if (name != null) { b.add("--name"); b.add(name); }

@@ -117,6 +117,8 @@ The app list comes from the package repository (`apps.list`), without network fr
 (`res/apps.list`): per line package, name, description, models, preselected (`yes`/`no`), separated by tabs. An
 optional sixth field names Debian components (`contrib`, `non-free`) that the app needs: the installer shows it at
 the app and the phone adds them to its package sources before installing (on the command line `--components`).
+The preselected apps are installed unless others are chosen; the command line does the same without `--apps`, and
+`--apps none` installs none.
 
 ## Firmware of the target slot
 The target slot gets every partition with slot suffix that the stock package writes in `flashfile.xml`, except boot:
@@ -169,6 +171,7 @@ $J install --tuxling T.zip --stock PACKAGE.zip --slot b --android-gib 7 --apps w
    --name tuxling-1234 --pin-file - --backup ~/backup --yes   # PIN from stdin
 $J install --installer-image I.img --boot boot.img --rootfs mobian.tar.gz --slot a   # single files
 $J install ... --no-upgrade                      # package lists, apps and own packages only
+$J install ... --apps none                       # without the preselected apps
 $J repair --tuxling T.zip
 $J content --json                                # content of both slots (installer image running)
 $J backup --backup ~/backup                      # device-specific partitions into ~/backup/<serial>/

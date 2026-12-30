@@ -56,6 +56,15 @@ public final class Apps {
         return l;
     }
 
+    /** The apps preselected for the model, with the components they need, into the order. */
+    public static void vorauswahl(Auftrag a, Meldung log) throws IOException {
+        for (App x : lade(a.appsListe, log).fuer(a.modell)) {
+            if (!x.vorausgewaehlt()) continue;
+            a.pakete.add(x.paket());
+            for (String k : x.komponenten()) if (!a.komponenten.contains(k)) a.komponenten.add(k);
+        }
+    }
+
     /** quelle: URL, file or null (package repository); falls back to the copy in the jar. */
     public static Liste lade(String quelle, Meldung log) throws IOException {
         String q = quelle != null ? quelle : QUELLE;
