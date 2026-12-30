@@ -302,6 +302,17 @@ public final class Pruefungen {
         boolean abgelehnt = false;
         try { Apps.parse("aac\tAAC\tCodec\tlisbon\tno\tmain\n"); } catch (java.io.IOException e) { abgelehnt = true; }
         soll(abgelehnt, "apps.list: a component other than contrib and non-free is refused");
+        Path liste = Files.createTempFile("apps-", ".list");
+        Files.writeString(liste, "one\tOne\tx\tlisbon,enchilada\tyes\ntwo\tTwo\tx\tenchilada\tno\nthree\tThree\tx\tlisbon\tyes\n"
+                + "four\tFour\tx\tenchilada\tyes\tnon-free\n");
+        Auftrag av = new Auftrag();
+        av.modell = "enchilada";
+        av.appsListe = liste.toString();
+        Apps.vorauswahl(av, Meldung.STILL);
+        Files.delete(liste);
+        soll(av.pakete.equals(List.of("one", "four")) && av.komponenten.equals(List.of("non-free")),
+                "apps.list: preselected apps of the model with their components: " + av.pakete + " " + av.komponenten);
+        soll(String.join(" ", new Auftrag().befehl()).contains("--apps none"), "command line without apps says so");
         Auftrag ak = new Auftrag();
         ak.pakete = List.of("aac");
         ak.komponenten = List.of("non-free");
@@ -345,7 +356,7 @@ public final class Pruefungen {
             // apt-get: logs its arguments, reports progress on fd 3 like apt
             Files.writeString(bin.resolve("apt-get"), "#!/bin/sh\necho \"apt-get $*\" >> " + log + "\n"
                     + "case \"$*\" in *Acquire::http::Proxy=http://127.0.0.1:" + port + "/*) ;; *) exit 9 ;; esac\n"
-                    + "case \"$*\" in *' clean'*) exit 0 ;; esac\n"
+                    + "case \"$*\" in *' clean'*) exit 0 ;; *' install '*) mkdir -p $TUXLING_APT_DIR/apt.conf.d; : > $TUXLING_APT_DIR/apt.conf.d/50appstream ;; esac\n"
                     + "printf 'dlstatus:1:20.5:Fetching x\\n' >&3 2>/dev/null; sleep 1.1; printf 'pmstatus:x:80:Unpacking x\\n' >&3 2>/dev/null\n");
             // apt-helper download-file URL TARGET SHA256:HASH
             Files.writeString(bin.resolve("apt-helper"), "#!/bin/sh\nwhile [ \"$1\" = -o ]; do shift 2; done\n"
@@ -374,6 +385,8 @@ public final class Pruefungen {
             soll(apt.contains(" update") && apt.contains("--with-new-pkgs upgrade")
                     && apt.contains("install weiler linauto-ui " + dir.resolve("debs").resolve(debs.get(0).name())),
                     "installer-update: apt update, upgrade, install of the apps and the fetched .deb: " + apt);
+            soll(apt.lastIndexOf(" update\n") > apt.indexOf(" install "),
+                    "installer-update: an app that brings appstream gets the app catalogue: " + apt);
             soll(meldungen.stream().anyMatch(x -> x.contains("upgrade 80 %: Unpacking x")), "installer-update: apt progress reaches the installer: " + meldungen);
             Path komp = aptdir.resolve("sources.list.d/debian-components.list");
             soll(Files.exists(komp) && Files.readString(komp).equals("deb http://deb.debian.org/debian forky non-free\n"),

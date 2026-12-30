@@ -90,7 +90,7 @@ public final class Main {
             Update after the first start (through this PC: HTTP proxy only on the USB network of the phone, the
             network setup of the PC is not changed; without it the phone keeps the state of the image):
               --no-upgrade            no apt upgrade
-              --apps A,B              apps from the package repositories
+              --apps A,B|none         apps from the package repositories (default: the preselected ones of the app list)
               --components A,B        Debian components the phone adds to its package sources for these apps
                                       (contrib, non-free; the app list names them per app)
               --apps-list URL|FILE    app list (default: package repository, without network the built-in one)
@@ -198,7 +198,7 @@ public final class Main {
         List<String> frei = new ArrayList<>();
         List<String> pflege = null;
         String befehl = null;
-        boolean debsGesetzt = false;
+        boolean debsGesetzt = false, appsGesetzt = false;
         String tuxling = null;
         for (int i = 0; i < args.length; i++) {
             String x = args[i];
@@ -224,7 +224,11 @@ public final class Main {
                 case "--rootfs" -> a.rootfs = Path.of(wert(args, ++i, x));
                 case "--android-gib" -> a.androidGib = zahl(args, ++i, x);
                 case "--no-android" -> a.ohneAndroid = true;
-                case "--apps" -> a.pakete = liste(wert(args, ++i, x));
+                case "--apps" -> {
+                    String w = wert(args, ++i, x);
+                    a.pakete = w.equals("none") ? new ArrayList<>() : liste(w);
+                    appsGesetzt = true;
+                }
                 case "--components" -> a.komponenten = liste(wert(args, ++i, x));
                 case "--apps-list" -> a.appsListe = wert(args, ++i, x);
                 case "--debs" -> { a.debs = Path.of(wert(args, ++i, x)); debsGesetzt = true; }
@@ -267,6 +271,7 @@ public final class Main {
         if (!debsGesetzt && Files.isDirectory(a.arbeit.resolve("debs"))) a.debs = a.arbeit.resolve("debs");
         a.befehl = befehl;
         Meldung log = a.json ? jsonMeldung(aus) : Meldung.KONSOLE;
+        if (a.neu() && !appsGesetzt) Apps.vorauswahl(a, log);
         if (tuxling != null) {
             boolean wahl = Bezug.istWahl(tuxling) && !Files.exists(Path.of(tuxling));
             a.tuxling = wahl ? Bezug.waehle(tuxling, a.modell, a.arbeit, log) : Path.of(tuxling);
