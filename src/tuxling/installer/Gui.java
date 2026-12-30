@@ -92,7 +92,6 @@ public final class Gui {
         waehleModell(Enchilada.MODELL.equals(zuletzt.get("modell")) ? Enchilada.MODELL : "lisbon");
         if (zuletzt.containsKey("stock")) a.stock = zuletzt.get("stock");
         if (!a.stock.equals("phone") && !a.stock.isEmpty()) zuletzt.put("stockdatei", a.stock);
-        a.kalibrierungen = pfad("kalibrierungen");
         a.firmware = pfad("firmware");
         a.debs = pfad("debs");
         if (a.debs == null && Files.isDirectory(a.arbeit.resolve("debs"))) a.debs = a.arbeit.resolve("debs");
@@ -447,7 +446,6 @@ public final class Gui {
         else m.remove(schluessel("tuxling"));
         m.remove("installer"); m.remove("boot"); m.remove("rootfs");
         if (!op6()) m.put("stock", a.stock);
-        if (a.kalibrierungen != null) m.put("kalibrierungen", a.kalibrierungen.toString());
         if (a.firmware != null) m.put("firmware", a.firmware.toString());
         else m.remove("firmware");
         if (a.debs != null) m.put("debs", a.debs.toString());
@@ -1021,31 +1019,6 @@ public final class Gui {
         p.add(unter("Files from Android that tuxling needs (firmware, runtime for GPS and fingerprint). Only whole files are copied."));
         stockWahl(p, false);
         firmwareKarte(p);
-        JPanel k = karte("Calibrations");
-        Path kp = a.kalibrierungen != null ? a.kalibrierungen : a.arbeit.resolve("calibrations.tar.gz");
-        Kalibrierungen kal;
-        try {
-            kal = Files.isRegularFile(kp) ? Kalibrierungen.lies(kp) : Kalibrierungen.keine();
-        } catch (IOException e) {
-            kal = Kalibrierungen.keine();
-            k.add(rot(kp + ": " + e.getMessage()));
-        }
-        k.add(dateiZeile("Archive", kp, false, x -> { a.kalibrierungen = x; zeige(); }));
-        if (!Files.isRegularFile(kp)) a.kalibrierungen = null;
-        String warnung = null;
-        try {
-            List<Komponente> alle = Komponente.alle();
-            List<String> namen = Kalibrierungen.namen(alle);
-            k.add(fett((namen.size() - kal.fehlend(alle).size()) + "/" + namen.size() + " found"));
-            for (String n : namen) k.add(kal.dateien.containsKey(n) ? gruen("\u2713 " + n) : rot("missing: " + n));
-            Map<String, String> bt = kal.betroffen(alle);
-            if (!bt.isEmpty()) warnung = "<b>Continue without calibrations?</b> That works, but these parts then use general values"
-                    + " only: " + String.join("; ", bt.values());
-        } catch (IOException e) {
-            k.add(rot(e.getMessage()));
-        }
-        p.add(k);
-        if (warnung != null) p.add(hinweis("warn", warnung));
     }
 
     /** The whole target slot from one version; own images of the firmware folder with their check. */
@@ -1122,9 +1095,12 @@ public final class Gui {
         p.add(hinweis("info", "During the update the installer offers an HTTP proxy only on the USB network of this phone; the network"
                 + " setup of the PC does not change. Keep the phone connected until the installation reports the end of the update."
                 + " Without it the phone keeps the state of the image."));
-        if (Enchilada.ist(a))
-            p.add(hinweis("info", "The phone always fetches the script that takes the colours of its cameras from Android. If GitHub cannot be"
-                    + " reached, the cameras work with neutral colours until \"sudo update-camera-tuning\" is run on the phone."));
+        p.add(hinweis("info", Enchilada.ist(a)
+                ? "The phone always fetches the script that takes the colours of its cameras from Android. If GitHub cannot be"
+                    + " reached, the cameras work with neutral colours until \"sudo update-camera-tuning\" is run on the phone."
+                : "The phone always fetches the scripts that take the tuning of its cameras and of the speech in calls from Android."
+                    + " If GitHub cannot be reached, the cameras work with general values and calls have no sound until the next"
+                    + " update of the phone."));
         upgradeAn.setOpaque(false);
         upgradeAn.setSelected(a.upgrade);
         upgradeAn.addActionListener(e -> a.upgrade = upgradeAn.isSelected());

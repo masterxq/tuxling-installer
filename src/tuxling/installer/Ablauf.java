@@ -448,20 +448,15 @@ public final class Ablauf {
         try {
             // ---- prepare everything before the first write in the installer image
             st.schritt(nr, "running");
-            Kalibrierungen kal = kalibrierungen(a, log);
-            List<Komponente> alle = Komponente.alle(), ks = new ArrayList<>();
-            for (Komponente k : alle) if (k.standard && kal.verfuegbar(k)) ks.add(k);
-            Map<String, String> betroffen = kal.betroffen(alle);
-            if (!betroffen.isEmpty())
-                log.warnung("without calibrations (" + String.join(", ", kal.fehlend(alle)) + "): " + String.join("; ", betroffen.values())
-                        + " work with general values only");
+            List<Komponente> ks = new ArrayList<>();
+            for (Komponente k : Komponente.alle()) if (k.standard) ks.add(k);
             List<Firmware.Abbild> fw = Firmware.liste();
             Path vb;
             String fassung;
             List<FwZiel> fwZiele = new ArrayList<>();
             try (Stockquelle q = a.stock.equals("phone") ? new TelefonQuelle(t, android, log) : new Paket(Path.of(a.stock), tmp, log)) {
                 log.info("Stock data from: " + q.beschreibung());
-                Nutzlast.Ergebnis n = Nutzlast.baue(q, ks, kal.dateien, version(), log);
+                Nutzlast.Ergebnis n = Nutzlast.baue(q, ks, version(), log);
                 fassung = n.fassung();
                 vb = Files.write(tmp.resolve("vendor_boot.img"), n.abbild());
                 log.info("vendor_boot: " + n.dateien().size() + " files, " + Hilfe.groesse(n.abbild().length) + ", version " + fassung
@@ -653,19 +648,6 @@ public final class Ablauf {
                 + " the installer image keeps running, repeat the run (repair)");
     }
 
-    static Kalibrierungen kalibrierungen(Auftrag a, Meldung log) throws IOException {
-        if (a.ohneKalibrierungen) return Kalibrierungen.keine();
-        Path p = a.kalibrierungen != null ? a.kalibrierungen : a.arbeit.resolve("calibrations.tar.gz");
-        if (!Files.isRegularFile(p)) {
-            if (a.kalibrierungen != null) throw new Abbruch(AUFRUF, p + " missing");
-            log.warnung("no calibration archive (" + p + ")");
-            return Kalibrierungen.keine();
-        }
-        Kalibrierungen k = Kalibrierungen.lies(p);
-        log.info("Calibrations: " + p + " (" + k.dateien.size() + " files)");
-        return k;
-    }
-
     /** Plan lines of the update after the first start. */
     static List<String> planUpdate(Auftrag a) {
         List<String> p = new ArrayList<>();
@@ -678,7 +660,7 @@ public final class Ablauf {
         if (!a.pakete.isEmpty()) was.add("apps " + String.join(", ", a.pakete));
         if (!a.komponenten.isEmpty()) was.add("Debian " + String.join(", ", a.komponenten) + " enabled");
         if (a.debs != null) was.add("own packages from " + a.debs);
-        if (Enchilada.ist(a)) was.add("camera tuning");
+        was.add(Enchilada.ist(a) ? "camera tuning" : "camera and speech tuning");
         p.add("Update after the first start through this PC (USB, HTTP proxy of the installer): " + String.join(", ", was));
         return p;
     }

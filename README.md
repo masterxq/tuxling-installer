@@ -40,7 +40,7 @@ tests/pruefen.sh              # checks on the PC (formats, proxy, runs against a
 tests/enchilada-pruefen.sh    # the same for the OnePlus 6
 ```
 The checks in `tests/` need a checkout of the tuxling image repository (`TUXLING`), for the Moto G60s also the stock
-package (`LISBON_STOCK`) and a calibration archive (`TUXLING_CALIBRATIONS`).
+package (`LISBON_STOCK`).
 
 Every commit is built and checked with `./build.sh check` by the workflow [ci](.github/workflows/ci.yml). A release is
 made by the workflow [release](.github/workflows/release.yml) when main gets a commit and the version named in the
@@ -74,7 +74,7 @@ Turn off system updates in the Android that stays: an Android update writes to t
 tuxling and this installer are an independent project with no connection to Motorola, Lenovo, OnePlus, MediaTek,
 Qualcomm or Google. Product names are used only to name the supported phones. The installer contains no files of
 the manufacturers; it copies the stock files a phone needs from the stock package or from the phone itself, on the
-PC of the user. Images, stock packages, extracts and calibration archives are never part of this repository.
+PC of the user. Images, stock packages and extracts are never part of this repository.
 
 ## License
 GPL-3.0-or-later, see [LICENSE](LICENSE).

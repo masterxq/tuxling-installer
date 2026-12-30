@@ -14,9 +14,6 @@
   `XT2133-2_LISBON_RETEU_12_S3RLS32.114-25-13_subsidy-DEFAULT_regulatory-DEFAULT_CFC.xml.zip`, which the user gets
   himself (zip file or unpacked folder). The sha256 of the images and files used are checked, not the one of the
   zip file; a package of another region with the same images works as well.
-- Calibration archive (`<work>/calibrations.tar.gz`, flat tar.gz with the results of the generators for camera
-  tunings and speech parameters, made outside this repository); without it camera and speech processing run with
-  general values.
 - Optional own firmware images in the firmware folder (default `<work>/firmware`, see below).
 - Optional own `.deb` packages in `<work>/debs` (or `--debs`), installed by the update after the first start.
 - Phone in the bootloader (Volume down + Power), connected over USB, bootloader unlocked (`unlock-data`, `unlock`).
@@ -68,7 +65,7 @@ reboot-bootloader`). Do not cut fastboot output short (`| head`): that interrupt
    section 3). If an installer image runs already, the installer starts here; the target slot is then the running
    one. If that image is not the chosen one, the installer replaces it (restart into the bootloader, write
    `boot_<slot>`, start), unless the running one is newer by its build time.
-3. Preparation: calibrations, stock data for `vendor_boot_<slot>` (from the Android slot of the phone or from the
+3. Preparation: stock data for `vendor_boot_<slot>` (from the Android slot of the phone or from the
    package, [components.md](components.md)), check firmware images and own images against `res/flash.json` or
    `bekannt.txt`, images against the partition sizes, settings and the update order, space and battery (at least
    25 %).
@@ -110,9 +107,11 @@ The phone updates itself right after the installation, with this PC as the only 
 - On the phone `tuxling-installer-update.service` runs apt through the proxy (update, upgrade, install of apps and own
   packages) and reports its progress, which the installer shows. The order is removed afterwards whatever the
   result; without the installer the phone keeps the state of the image and updates later through apt or Discover.
-- The OnePlus 6 does this always, also with `--no-upgrade` and without apps: it fetches the script for the tuning of its
-  cameras from GitHub and runs it (`update-camera-tuning` of the package tuxling-enchilada). Without it the cameras work
-  with neutral colours; `sudo update-camera-tuning` on the phone does it later.
+- The phone does this always, also with `--no-upgrade` and without apps: it fetches the scripts for its tuning from GitHub
+  and runs them on files of its Android (`update-camera-tuning`; on the Moto G60s also `update-speech-tuning` for the speech
+  in calls). Without them the cameras work with general values, and calls on
+  the Moto G60s have no sound. The next update of the package tuxling-lisbon
+  or tuxling-enchilada tries again; the same commands with `sudo` on the phone do it at once.
 
 The app list comes from the package repository (`apps.list`), without network from the copy in the jar
 (`res/apps.list`): per line package, name, description, models, preselected (`yes`/`no`), separated by tabs. An
@@ -209,7 +208,7 @@ or later, and Android writes updates to the other slot, over tuxling. `check` an
 (`proposal` with `--json`). Before the first write the installer checks the
 model in the installer image (abl: `androidboot.project_codename=enchilada`, `project_name=17819`; `getvar product`
 is `sdm845` on the 6T as well). The installer image starts from memory (`fastboot boot`); the
-target slot is made active first if it is not, and the bootloader starts again. No stock data and no calibrations.
+target slot is made active first if it is not, and the bootloader starts again. No stock data.
 - What lies on the slots is read in the installer image, before anything is written; abl cannot tell it. The boot
   image decides which system starts: an Android system next to a Linux boot image is a remainder. Android counts as
   complete when its boot image is undamaged (checksum in the header or the verified-boot footer, recomputed) and
@@ -235,7 +234,7 @@ Without arguments. On the first start it shows the risks and goes on only after 
 the preselected target slot, stock data: from the phone or the stock package, required right there when the phone
 has no supported Android; confirmation before `boot_<slot>` is written; status line while the installer image is
 written and started), then in the installer image: content and backup of the device-specific partitions, stock data
-(phone or package, calibrations), partitions, packages (apt upgrade, apps, own packages), settings, summary with the
+(phone or package), partitions, packages (apt upgrade, apps, own packages), settings, summary with the
 equivalent command, installation with steps, update progress and log. A stop shows the state report with Retry, Back
 to Android and Back to the bootloader. From the start of the installer image on, "Cancel" leads back to the
 bootloader. Paths of the last

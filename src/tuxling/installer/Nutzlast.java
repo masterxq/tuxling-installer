@@ -26,11 +26,8 @@ public final class Nutzlast {
 
     private Nutzlast() { }
 
-    /**
-     * p: source of the stock files; kal: files of the calibration archive (name -> content), may be empty;
-     * components that need missing calibration files must not be in auswahl (Kalibrierungen.verfuegbar).
-     */
-    public static Ergebnis baue(Stockquelle p, List<Komponente> auswahl, Map<String, byte[]> kal, String version,
+    /** p: source of the stock files. */
+    public static Ergebnis baue(Stockquelle p, List<Komponente> auswahl, String version,
                                 Meldung log) throws IOException {
         // logical partitions in one go (from a zip: one pass over the needed chunks)
         Set<String> parts = new LinkedHashSet<>();
@@ -42,7 +39,7 @@ public final class Nutzlast {
         List<Gelesen> gelesen = new ArrayList<>();
         for (Komponente k : auswahl) {
             for (Komponente.Eintrag e : k.eintraege) {
-                for (var f : quelle(p, e, kal).entrySet())
+                for (var f : quelle(p, e).entrySet())
                     gelesen.add(new Gelesen(k, e, f.getKey(), f.getValue(), Hilfe.sha256(f.getValue())));
             }
         }
@@ -92,7 +89,7 @@ public final class Nutzlast {
     }
 
     /** Files of one entry: name (pattern match or last path component) -> content. */
-    static Map<String, byte[]> quelle(Stockquelle p, Komponente.Eintrag e, Map<String, byte[]> kal) throws IOException {
+    static Map<String, byte[]> quelle(Stockquelle p, Komponente.Eintrag e) throws IOException {
         Map<String, byte[]> r = new TreeMap<>();
         switch (e.art()) {
             case "ext4": {
@@ -126,12 +123,6 @@ public final class Nutzlast {
             case "abbild":
                 r.put(e.ort(), p.lies(e.ort()));
                 break;
-            case "kalibrierung": {
-                byte[] d = kal.get(e.ort());
-                if (d == null) throw new IOException(e.ort() + " missing in the calibration archive");
-                r.put(e.ort(), d);
-                break;
-            }
             default:
                 throw new IOException("source " + e.art() + " unknown");
         }
@@ -188,16 +179,15 @@ public final class Nutzlast {
     }
 
     /** For a new stock version: the checksums of all entries as they are in this package (JSON fragments). */
-    public static Map<Komponente.Eintrag, Object> istPruefsummen(Stockquelle p, Collection<Komponente> ks,
-                                                                 Map<String, byte[]> kal) throws IOException {
+    public static Map<Komponente.Eintrag, Object> istPruefsummen(Stockquelle p, Collection<Komponente> ks)
+            throws IOException {
         Set<String> parts = new LinkedHashSet<>();
         for (Komponente k : ks) for (Komponente.Eintrag e : k.eintraege) if (e.art().equals("ext4")) parts.add(e.ort());
         if (!parts.isEmpty()) p.logisch(parts);
         Map<Komponente.Eintrag, Object> r = new LinkedHashMap<>();
         for (Komponente k : ks) {
             for (Komponente.Eintrag e : k.eintraege) {
-                if (e.art().equals("kalibrierung") && !kal.containsKey(e.ort())) continue;
-                Map<String, byte[]> q = quelle(p, e, kal);
+                Map<String, byte[]> q = quelle(p, e);
                 if (e.muster()) {
                     Map<String, String> m = new TreeMap<>();
                     for (var f : q.entrySet()) m.put(f.getKey(), Hilfe.sha256(f.getValue()));
