@@ -369,7 +369,7 @@ public final class Main {
                     if (!a.json) {
                         m.info("Retry: the same command again. Back to Android: " + PROGRAMM + " back-to-android --phone "
                                 + (a.telefon != null ? a.telefon : "<serial>") + (Enchilada.ist(a) ? " --model enchilada --slot " + Enchilada.androidSlot(a.lage) : "")
-                                + (a.lage.loeschenNoetig() ? " --erase-userdata" : "")
+                                + (a.lage.loeschenNoetig() ? " --erase-userdata" + (Enchilada.ist(a) ? " with the same --tuxling or --installer-image" : "") : "")
                                 + ". Back to the bootloader: " + PROGRAMM + " back-to-bootloader" + (Enchilada.ist(a) ? " --model enchilada" : "") + ".");
                     }
                     throw x;

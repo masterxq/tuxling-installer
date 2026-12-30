@@ -1122,6 +1122,9 @@ public final class Gui {
         p.add(hinweis("info", "During the update the installer offers an HTTP proxy only on the USB network of this phone; the network"
                 + " setup of the PC does not change. Keep the phone connected until the installation reports the end of the update."
                 + " Without it the phone keeps the state of the image."));
+        if (Enchilada.ist(a))
+            p.add(hinweis("info", "The phone always fetches the script that takes the colours of its cameras from Android. If GitHub cannot be"
+                    + " reached, the cameras work with neutral colours until \"sudo update-camera-tuning\" is run on the phone."));
         upgradeAn.setOpaque(false);
         upgradeAn.setSelected(a.upgrade);
         upgradeAn.addActionListener(e -> a.upgrade = upgradeAn.isSelected());
@@ -1393,6 +1396,8 @@ public final class Gui {
         z.modell = a.modell;
         z.warteSekunden = a.warteSekunden;
         z.userdataLoeschen = a.userdataLoeschen;
+        z.tuxling = a.tuxling;
+        z.installerImage = a.installerImage;
         z.slot = android;
         return z;
     }

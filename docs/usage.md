@@ -110,6 +110,9 @@ The phone updates itself right after the installation, with this PC as the only 
 - On the phone `tuxling-installer-update.service` runs apt through the proxy (update, upgrade, install of apps and own
   packages) and reports its progress, which the installer shows. The order is removed afterwards whatever the
   result; without the installer the phone keeps the state of the image and updates later through apt or Discover.
+- The OnePlus 6 does this always, also with `--no-upgrade` and without apps: it fetches the script for the tuning of its
+  cameras from GitHub and runs it (`update-camera-tuning` of the package tuxling-enchilada). Without it the cameras work
+  with neutral colours; `sudo update-camera-tuning` on the phone does it later.
 
 The app list comes from the package repository (`apps.list`), without network from the copy in the jar
 (`res/apps.list`): per line package, name, description, models, preselected (`yes`/`no`), separated by tabs. An
@@ -194,7 +197,8 @@ $J --model enchilada install --tuxling latest --android-gib 7 --yes   # stock ph
 $J --model enchilada install --tuxling latest                         # again, data stay
 $J --model enchilada repair --tuxling latest                          # dtbo and boot of the slot of tuxling only
 $J --model enchilada backup --tuxling latest --backup ~/backup        # root file system as tar.gz
-$J --model enchilada back-to-android --slot a    # the slot of Android, after a stop; --erase-userdata if the table was changed
+$J --model enchilada back-to-android --slot a    # the slot of Android, after a stop
+$J --model enchilada back-to-android --slot a --erase-userdata --tuxling latest   # table was changed: new, empty storage of Android
 ```
 Instead of `--tuxling` the single files: `--installer-image`, `--boot`, `--rootfs`.
 
@@ -212,7 +216,8 @@ target slot is made active first if it is not, and the bootloader starts again. 
   boot, system and vendor are of the same build. When the only complete Android is on the target slot, the run stops before
   the first write; `--replace-android` goes on.
 - Stock table (userdata up to the end, abl knows no partition `linux`): `--android-gib N` (or `--no-android`) is
-  required. After the new table abl clears userdata and the installer image starts again.
+  required. After the new table abl clears userdata, the installer image starts again and
+  creates the empty file system of Android (OxygenOS does not start with an erased userdata). `repair` does it as well.
 - Default: keep the user data (`/home`, `/root`, SSH host keys, networks, Bluetooth, vigil); `--clean` creates the
   file system anew. Another userdata size with an existing `linux` partition needs `--clean`.
 - Before the first write the installer backs up the data of this one phone into `--backup FOLDER` (default

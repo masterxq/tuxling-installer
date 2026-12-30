@@ -101,7 +101,7 @@ class Telefon:
                     seed = p + (s if p in ("abl", "boot", "dtbo", "system", "vbmeta") else "")
                     x.write(hashlib.sha256(seed.encode()).digest() * (M // 32))
         self.dev("sda", None, 0)
-        self.dev("sda1", "persist", 32 * M); self.dev("sda2", "userdata", M)
+        self.dev("sda1", "persist", 32 * M); self.dev("sda2", "userdata", 64 * M)
         self.lu = os.path.join(self.w, "dev/sda")
         nb = (24 << 30) // BS
         with open(self.lu, "wb") as f:
@@ -185,6 +185,12 @@ class Telefon:
             if footer:
                 o = (len(x) + 4095) // 4096 * 4096
                 f.seek(o); f.write(h + ds); f.seek(M - 64); f.write(struct.pack(">4sIIQQQ28x", b"AVBf", 1, 0, len(x), o, 256 + len(ds)))
+
+    def userdata(self):
+        """ext4 as Android needs it, erased or something else"""
+        with open(self.devs["userdata"], "rb") as f:
+            d = f.read()
+        return "ext4" if d[1080:1082] == b"\x53\xef" else "empty" if not d.strip(b"\0") else "other"
 
     def modell(self, codename, projekt):
         open(self.cmd, "w").write("console=null androidboot.slot_suffix=_a androidboot.serialno=%s androidboot.project_name=%s "
@@ -334,6 +340,7 @@ if TEIL == "cli":
         return z
     check("new: restarts (model check, table, end)", [x for x in neustarts() if x] == ["neustart bootloader", "neustart bootloader", "neustart system"])
     check("new: everything write-protected", t.all_ro())
+    check("new: erased userdata got the file system Android needs", t.userdata() == "ext4", out)
 
     # ---- reinstallation, user data kept, backup of the old root file system
     os.makedirs(os.path.join(m, "home/mobian"), exist_ok=True)
@@ -402,6 +409,26 @@ if TEIL == "cli":
     check("repair: rc 0, dtbo_a empty, boot_a = boot image, root file system stays", rc == 0 and open(t.devs["dtbo_a"], "rb").read() == bytes(M)
           and sha(t.devs["boot_a"], os.path.getsize(boot)) == sha(boot)
           and open(os.path.join(m, "home/mobian/datei")).read() == "nutzer\n", out)
+
+    # ---- userdata erased by an earlier installer: repair creates its file system, existing data stay
+    def loesche():
+        with open(t.devs["userdata"], "wb") as f:
+            f.truncate(64 * M)
+    ud = sha(t.devs["userdata"])
+    rc, out, fb = lauf("reparieren-daten", t, "image", lk_vars(aktiv="a", linux=True), ["repair", "--boot", boot, "--slot", "a", "--yes"])
+    check("repair: data of Android stay", rc == 0 and sha(t.devs["userdata"]) == ud and "android-daten" not in out, out)
+    loesche()
+    rc, out, fb = lauf("reparieren-leer", t, "image", lk_vars(aktiv="a", linux=True), ["repair", "--boot", boot, "--slot", "a", "--yes"])
+    check("repair: erased userdata gets its file system", rc == 0 and t.userdata() == "ext4", out)
+
+    # ---- back to Android with new, empty storage
+    rc, out, fb = lauf("zu-android-ohne", t, "lk", lk_vars(aktiv="a", linux=True), ["back-to-android", "--slot", "b", "--erase-userdata"])
+    check("back-to-android --erase-userdata without installer image: rc 2, nothing erased", rc == 2 and lk_schreib(fb) == [], out)
+    loesche()
+    rc, out, fb = lauf("zu-android", t, "lk", lk_vars(aktiv="a", linux=True), [
+        "back-to-android", "--slot", "b", "--erase-userdata", "--installer-image", inst])
+    check("back-to-android --erase-userdata: checked, erased, file system, slot b active", rc == 0
+          and lk_schreib(fb) == [B_INST, "ERASE userdata", B_INST, "AKTIV b"] and t.userdata() == "ext4", (lk_schreib(fb), out))
 
     # ---- refusals
     for name, zustand, v, args, code in (
@@ -542,6 +569,8 @@ if TEIL == "slots":
     rc, out, fb = lauf("nach-b", t, "lk", lk_vars(aktiv="a"), W_ARGS)
     check("target b: read on a, set-active b, erase userdata, everything on b", rc == 0
           and lk_schreib(fb) == [B_INST, "AKTIV b", B_INST, "ERASE userdata", B_INST], out + str(lk_schreib(fb)))
+    check("--no-upgrade without apps: the phone is still waited for (camera tuning)",
+          "waiting for the USB network of the phone" in out, out)
     check("target b: boot_b written, dtbo_b empty, root file system there", sha(t.devs["boot_b"], os.path.getsize(boot)) == sha(boot)
           and open(t.devs["dtbo_b"], "rb").read() == bytes(M) and os.path.exists(os.path.join(t.mp, "neu.bin")))
     check("target b: slot a, firmware and system of b unchanged", [p for p in gleich if sha(t.devs[p]) != alt[p]] == [])

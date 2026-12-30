@@ -678,6 +678,7 @@ public final class Ablauf {
         if (!a.pakete.isEmpty()) was.add("apps " + String.join(", ", a.pakete));
         if (!a.komponenten.isEmpty()) was.add("Debian " + String.join(", ", a.komponenten) + " enabled");
         if (a.debs != null) was.add("own packages from " + a.debs);
+        if (Enchilada.ist(a)) was.add("camera tuning");
         p.add("Update after the first start through this PC (USB, HTTP proxy of the installer): " + String.join(", ", was));
         return p;
     }
@@ -881,7 +882,7 @@ public final class Ablauf {
         }
         if (a.userdataLoeschen) {
             log.status("Erasing metadata and userdata (Android starts like new) …", 1, 3);
-            if (Enchilada.ist(a)) Enchilada.loescheUserdata(fb, log);
+            if (Enchilada.ist(a)) Enchilada.leereAndroidDaten(fb, g, a, log);
             else {
                 fb.erase("metadata");
                 fb.erase("userdata");
