@@ -46,9 +46,6 @@ kept after the switch to the root file system). Paths in the payload are relativ
 |---|---|---|
 | `stock.manifest` | (always) | the header lines, then one line `sha256  path` per file of the payload except itself |
 | `firmware/<path>` | `firmware-funk`, `firmware-ton`, `firmware-touch` | files for `request_firmware()`, `<path>` as under `/lib/firmware` |
-| `kamera/mtkisp50/<sensor>.yaml` | `kamera-tunings` | tunings for libcamera (IPA mtkisp50) |
-| `kamera/exemplar.json` | `kamera-tunings` | fixed inputs of the per-unit camera calibration on the phone |
-| `sprache/parameter.bin` | `sprachparameter` | speech parameters for the speech DSP |
 | `sensoren/mot_sensor_settings.json` | `sensor-einstellungen` | thresholds of the motion gestures, passed to the sensor hub |
 | `gnss/` | `gnss-laufzeit` | root tree of the positioning (bionic, vendor library, configuration) |
 | `fingerabdruck/` | `fingerabdruck-laufzeit` | root tree of the fingerprint runtime (bionic, TEE client, trusted apps) |

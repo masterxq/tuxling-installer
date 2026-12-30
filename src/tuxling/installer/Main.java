@@ -53,8 +53,6 @@ public final class Main {
             Stock data:
               --stock phone|FILE      from the Android slot of the phone (only with a matching Android version) or
                                       from the stock package %s
-              --calibrations FILE     calibration archive (default <work>/calibrations.tar.gz)
-              --no-calibrations       without camera tunings and speech parameters
 
             Firmware: the target slot gets every partition of the stock package except boot from the same version
             (%s), lk last (read back afterwards), never anything on the other slot.
@@ -110,7 +108,7 @@ public final class Main {
             OnePlus 6 (--model enchilada): tuxling goes to one slot, the other one is never written. Without --slot
             the installer image reads both: the newest complete Android stays, tuxling gets the other slot (an older
             Android would load an update, which is written over tuxling). The installer image starts from memory
-            (fastboot boot), firmware is not written, dtbo_<slot> is emptied. Without stock data and calibrations.
+            (fastboot boot), firmware is not written, dtbo_<slot> is emptied. Without stock data.
               --android-gib N         required with the stock table (userdata up to the end): userdata N GiB, the
                                       rest linux
               --clean                 create the file system in linux anew (default: keep user data)
@@ -221,8 +219,6 @@ public final class Main {
                 case "--record-image" -> pflege = List.of(x, wert(args, ++i, x), wert(args, ++i, x), wert(args, ++i, x));
                 case "--fastboot" -> a.fastboot = wert(args, ++i, x);
                 case "--stock" -> a.stock = wert(args, ++i, x);
-                case "--calibrations" -> a.kalibrierungen = Path.of(wert(args, ++i, x));
-                case "--no-calibrations" -> a.ohneKalibrierungen = true;
                 case "--firmware" -> a.firmware = Path.of(wert(args, ++i, x));
                 case "--boot" -> a.boot = Path.of(wert(args, ++i, x));
                 case "--rootfs" -> a.rootfs = Path.of(wert(args, ++i, x));
@@ -632,13 +628,11 @@ public final class Main {
             m.put("bytes", by);
         }
         Files.writeString(fl, Json.schreibe(fj));
-        Kalibrierungen kal = Ablauf.kalibrierungen(a, log);
         for (String id : Komponente.ids()) {
             Path kp = res.resolve("komponenten").resolve(id + ".json");
             Map<String, Object> kj = Json.objekt(Json.lies(Files.readString(kp)), id);
             Komponente k = new Komponente(kj);
-            if (!kal.verfuegbar(k)) { log.warnung(id + ": calibrations missing, skipped"); continue; }
-            Map<Komponente.Eintrag, Object> ist = Nutzlast.istPruefsummen(pk, List.of(k), kal.dateien);
+            Map<Komponente.Eintrag, Object> ist = Nutzlast.istPruefsummen(pk, List.of(k));
             List<Object> dateien = Json.liste(kj.get("dateien"), id);
             for (int i = 0; i < dateien.size(); i++) {
                 Map<String, Object> e = Json.objekt(dateien.get(i), id);

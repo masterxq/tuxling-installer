@@ -17,8 +17,6 @@ import java.util.Map;
  *                                          every matched name to its checksum (the set must match exactly)
  *   ramdisk:<image>:<path>                 file in the ramdisk of a boot image of the package
  *   abbild:<image>                         a whole image file of the package
- *   kalibrierung:<file name>               file of the calibration archive (flat tar.gz, results of the generators
- *                                          that do not run in the installer; not part of the installer)
  * Option: "modus" (octal, default 644). Files are taken whole and unchanged.
  */
 public final class Komponente {
@@ -53,9 +51,9 @@ public final class Komponente {
             String q = Json.text(e, "quelle", null);
             String[] t = q.split(":", 3);
             String art = t[0];
-            if (!List.of("ext4", "ramdisk", "abbild", "kalibrierung").contains(art))
+            if (!List.of("ext4", "ramdisk", "abbild").contains(art))
                 throw new IllegalArgumentException(id + ": source " + q + " unknown");
-            if (art.equals("abbild") || art.equals("kalibrierung") ? t.length != 2 : t.length != 3)
+            if (art.equals("abbild") ? t.length != 2 : t.length != 3)
                 throw new IllegalArgumentException(id + ": source " + q + " malformed");
             String ziel = Json.text(e, "ziel", null);
             if (ziel.startsWith("/") || ziel.contains("..")) throw new IllegalArgumentException(id + ": target " + ziel);
@@ -88,13 +86,6 @@ public final class Komponente {
         try (InputStream in = Komponente.class.getResourceAsStream("/" + name)) {
             return in == null ? null : new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
-    }
-
-    /** File names this component needs from the calibration archive. */
-    public List<String> kalibrierungen() {
-        List<String> l = new ArrayList<>();
-        for (Eintrag e : eintraege) if (e.art.equals("kalibrierung")) l.add(e.ort);
-        return l;
     }
 
     /** Glob with * and ? to regex. */

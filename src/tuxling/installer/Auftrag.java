@@ -18,8 +18,6 @@ public final class Auftrag {
     public String telefon;                          // serial, null = the only phone
     public String slot;                             // a | b; in the bootloader required
     public String stock = "phone";                  // "phone" or path of the stock package (zip or folder)
-    public Path kalibrierungen;                     // null = <arbeit>/calibrations.tar.gz if present
-    public boolean ohneKalibrierungen;
     public Path firmware;                           // folder with own firmware images, null = <arbeit>/firmware
     public Integer androidGib;                      // null = partition table unchanged
     public boolean ohneAndroid;
@@ -72,8 +70,6 @@ public final class Auftrag {
         if (telefon != null) { b.add("--phone"); b.add(telefon); }
         if (slot != null) { b.add("--slot"); b.add(slot); }
         if (!Enchilada.ist(this)) { b.add("--stock"); b.add(stock); }
-        if (ohneKalibrierungen) b.add("--no-calibrations");
-        else if (kalibrierungen != null) { b.add("--calibrations"); b.add(kalibrierungen.toString()); }
         if (firmware != null) { b.add("--firmware"); b.add(firmware.toString()); }
         if (tuxling != null) { b.add("--tuxling"); b.add(tuxling.toString()); }
         if (tuxling == null && installerImage != null) { b.add("--installer-image"); b.add(installerImage.toString()); }

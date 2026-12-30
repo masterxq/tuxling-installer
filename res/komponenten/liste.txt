@@ -2,8 +2,6 @@
 firmware-funk
 firmware-ton
 firmware-touch
-kamera-tunings
-sprachparameter
 sensor-einstellungen
 gnss-laufzeit
 fingerabdruck-laufzeit

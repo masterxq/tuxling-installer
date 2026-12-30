@@ -7,9 +7,9 @@
 #      tuxling repo on a simulated /sys and /dev, lisbon-super as a stub; the bootloader is tests/fake-fastboot.sh,
 #      which hands every command to the real fastboot program once the installer image "runs".
 #      Cases: installation from the bootloader (installer image to boot_a, set-active, stock data from the package,
-#      calibration archive, backup with lk once per content, firmware of the whole slot with an own lk from the
+#      backup with lk once per content, firmware of the whole slot with an own lk from the
 #      firmware folder, partition table, vendor_boot, rootfs, settings with the update order, boot image, lk last and
-#      read back, erase of userdata and metadata in the bootloader, the phone not coming back for the update), repair in the running installer image without calibrations
+#      read back, erase of userdata and metadata in the bootloader, the phone not coming back for the update), repair in the running installer image
 #      and without backup (no read of lk before its write), own image unknown or of another version, backup twice,
 #      copy of lk from the other slot, write to the other slot refused, wrong slot, content --json, locked bootloader,
 #      not confirmed, --yes without --slot, invalid name, unlock-data, check.
@@ -20,14 +20,12 @@
 #      system streamed from the zip, a running installer image replaced through the bootloader, damaged package
 #      refused), back-to-android with --erase-userdata, stock package of another version named by check.
 # Inputs (environment): LISBON_STOCK (unpacked package or zip), TUXLING (checkout of the tuxling repo),
-# TUXLING_CALIBRATIONS (calibration archive, default ~/tuxling-installer/calibrations.tar.gz).
 set -eu
 cd "$(dirname "$0")/.."
 P=$PWD
 W=$P/build/pruefen
 STOCK=${LISBON_STOCK:?LISBON_STOCK: unpacked stock package or zip}
 TUXLING=${TUXLING:?TUXLING: checkout of the tuxling image repository}
-KAL=${TUXLING_CALIBRATIONS:-$HOME/tuxling-installer/calibrations.tar.gz}
 JAR=$P/out/tuxling-installer.jar
 PATH=$PATH:/usr/sbin:/sbin
 export PATH
@@ -70,7 +68,6 @@ case "$1" in
 esac
 STUBEOF
 chmod 755 "$W"/bin/*
-cp "$KAL" "$W/calibrations.tar.gz" || { echo "  ERROR: calibration archive $KAL"; fehler=$((fehler + 1)); }
 python3 -I - "$W" "$JAR" "$STOCK" "$P/tests/fake-fastboot.sh" "$TUXLING" <<'PYEOF' || fehler=$((fehler + 1))
 import hashlib, json, os, shutil, socket, struct, subprocess, sys, tarfile, time
 W, JAR, STOCK, FAKE, TUXLING = sys.argv[1:6]
@@ -258,7 +255,7 @@ check("--slot b over the Android, stock data from the phone: rc 4 before the fir
 # ---- installation from the bootloader
 rc, out, fb = lauf("neu", t, "lk", LK, [
     "install", "--phone", "TEST0001", "--slot", "a", "--installer-image", inst, "--boot", boot,
-    "--rootfs", rootfs, "--stock", STOCK, "--calibrations", os.path.join(W, "calibrations.tar.gz"),
+    "--rootfs", rootfs, "--stock", STOCK,
     "--android-gib", "3", "--apps", "weiler,linauto-ui", "--debs", debs, "--name", "tuxling-0001",
     "--pin-file", os.path.join(W, "pin"),
     "--ssh-key", os.path.join(W, "id.pub"), "--backup", os.path.join(W, "sicherung"),
@@ -281,8 +278,8 @@ check("new: firmware before boot_a, lk_a as the last write, read back afterwards
       and ["oem", "pruefsumme", "lk_a", "0", str(os.path.getsize(lk_eigen))] in fb_befehle(fb)[[b[:2] for b in fb_befehle(fb)].index(["flash", "lk_a"]):], ff)
 check("new: boot_a = boot image", sha(t.devs["boot_a"], os.path.getsize(boot)) == sha(boot))
 vb = open(t.devs["vendor_boot_a"], "rb").read(4096).split(b"\0")[0].decode(errors="replace")
-check("new: vendor_boot_a with stock data 25-13 and calibrations",
-      vb.startswith("LISBON-STOCK 1") and "stock=S3RLS32.114-25-13" in vb and "kamera-tunings" in vb and "sprachparameter" in vb, vb)
+check("new: vendor_boot_a with stock data 25-13",
+      vb.startswith("LISBON-STOCK 1") and "stock=S3RLS32.114-25-13" in vb and "firmware-funk" in vb, vb)
 km = json.load(open("res/komponenten/keymaster-laufzeit.json"))["dateien"]
 with open(t.devs["vendor_boot_a"], "rb") as f:
     f.seek(4096)
@@ -330,13 +327,12 @@ check("new: lk_a (content before the write) as lk-<sha256>.img, only referenced 
       and "../" + lk_vorher in sums, sums)
 check("new: everything write-protected again", t.all_ro())
 
-# ---- repair in the running installer image, without calibrations and without backup
+# ---- repair in the running installer image, without backup
 open(t.ziel, "wb").write(b"alt")
-rc, out, fb = lauf("reparieren", t, "image", LK, ["repair", "--boot", boot, "--stock", STOCK, "--no-calibrations", "--yes"])
+rc, out, fb = lauf("reparieren", t, "image", LK, ["repair", "--boot", boot, "--stock", STOCK, "--yes"])
 vb = open(t.devs["vendor_boot_a"], "rb").read(4096).split(b"\0")[0].decode(errors="replace")
-check("repair: rc 0, root file system stays, vendor_boot without calibration components",
-      rc == 0 and open(t.ziel, "rb").read() == b"alt" and "kamera-tunings" not in vb and "firmware-funk" in vb, out)
-check("repair: the warning names the parts concerned", "without calibrations" in out and "Camera" in out, out)
+check("repair: rc 0, root file system stays, vendor_boot written",
+      rc == 0 and open(t.ziel, "rb").read() == b"alt" and "firmware-funk" in vb, out)
 stock_lk = os.path.join(STOCK, "lk.img")
 bf = fb_befehle(fb)
 i_lk = [b[:2] for b in bf].index(["flash", "lk_a"]) if ["flash", "lk_a"] in [b[:2] for b in bf] else -1
@@ -350,7 +346,7 @@ fremd = os.path.join(W, "fw-fremd"); os.makedirs(fremd)
 shutil.copy(lk_eigen, os.path.join(fremd, "lk.img"))
 open(os.path.join(fremd, "bekannt.txt"), "w").write("lk %s S3RLS32.114-25-3 andere Fassung\n" % sha(lk_eigen))
 lk_a_vorher = sha(t.devs["lk_a"])
-rc, out, fb = lauf("fremde-fassung", t, "image", LK, ["repair", "--boot", boot, "--stock", STOCK, "--no-calibrations",
+rc, out, fb = lauf("fremde-fassung", t, "image", LK, ["repair", "--boot", boot, "--stock", STOCK,
                                                      "--firmware", fremd, "--yes"])
 check("own lk of another version: rc 4, nothing written", rc == 4 and flash_folge(fb) == [] and "kopieren" not in fb
       and "S3RLS32.114-25-3" in out and sha(t.devs["lk_a"]) == lk_a_vorher, out)
@@ -412,7 +408,7 @@ check("tuxling-paket.sh builds tuxling-lisbon-TEST.zip", r.returncode == 0 and o
 rc, out, fb = lauf("paket-pruefen", t, "image", LK, ["check", "--tuxling", pkg])
 check("check --tuxling: package recognised", rc == 0 and "File: tuxling package: tuxling TEST: installer image INST, boot image" in out, out)
 open(t.ziel, "wb").write(b"alt")
-rc, out, fb = lauf("paket", t, "image", LK, ["install", "--tuxling", pkg, "--stock", STOCK, "--no-calibrations", "--no-upgrade", "--yes"])
+rc, out, fb = lauf("paket", t, "image", LK, ["install", "--tuxling", pkg, "--stock", STOCK, "--no-upgrade", "--yes"])
 lkz = [z for z in fb.splitlines() if z.split(" ")[0] in ("FLASH", "AKTIV", "ERASE")]
 check("package: the running installer image is not the chosen one: replaced through the bootloader",
       rc == 0 and "it is replaced" in out and lkz[:1] == ["FLASH boot_a %s %d" % (sha(inst2), os.path.getsize(inst2))], (lkz, out))
@@ -424,10 +420,9 @@ def schatten():
 s0 = schatten()
 os.makedirs(os.path.join(m, "var/lib/keyhold/accounts"))
 open(os.path.join(m, "var/lib/keyhold/accounts/1000"), "w").close()
-args = ["install", "--tuxling", pkg, "--stock", STOCK, "--no-calibrations", "--no-upgrade", "--pin-file", os.path.join(W, "pin"), "--yes"]
+args = ["install", "--tuxling", pkg, "--stock", STOCK, "--no-upgrade", "--pin-file", os.path.join(W, "pin"), "--yes"]
 rc, out, fb = lauf("keyhold-pin", t, "image", LK, args)
-check("keyhold: only a PIN given: the PIN stays, all steps done", rc == 0 and schatten() == s0 and "Your PIN stays as it is. The given one" in out
-      and ["oem", "einstellungen"] not in fb_befehle(fb), out)
+check("keyhold: only a PIN given: the PIN stays, all steps done", rc == 0 and schatten() == s0 and "Your PIN stays as it is. The given one" in out, out)
 rc, out, fb = lauf("keyhold-name", t, "image", LK, args + ["--name", "tuxling-0002"])
 check("keyhold: the other settings are written", rc == 0 and schatten() == s0 and open(os.path.join(m, "etc/hostname")).read() == "tuxling-0002\n", out)
 os.remove(os.path.join(m, "var/lib/keyhold/accounts/1000"))
@@ -438,7 +433,7 @@ shutil.copy(pkg, kaputt)
 with open(kaputt, "r+b") as f:
     f.seek(os.path.getsize(kaputt) - 1000 - 22)
     f.write(b"X")
-rc, out, fb = lauf("paket-kaputt", t, "image", LK, ["install", "--tuxling", kaputt, "--stock", STOCK, "--no-calibrations", "--yes"])
+rc, out, fb = lauf("paket-kaputt", t, "image", LK, ["install", "--tuxling", kaputt, "--stock", STOCK, "--yes"])
 check("damaged package: rc 4 before the first write in the installer image (only the installer image replaced)",
       rc == 4 and "damaged" in out and [x for x in flash_folge(fb) if x != "boot_a"] == [] and "kopieren" not in fb, out)
 rc, out, fb = lauf("paket-und-datei", t, "image", LK, ["install", "--tuxling", pkg, "--boot", boot, "--yes"])
