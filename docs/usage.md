@@ -228,7 +228,9 @@ target slot is made active first if it is not, and the bootloader starts again. 
   follows as `rootfs-<sha256>.tar.gz`; `--no-backup` turns off only that. Every content is kept once; the folder of
   the run holds only `SHA256SUMS` with the references. If the backup fails, nothing is written.
 - Firmware is not written; the comparison of a against b is only reported. `--copy-firmware` (from the other slot, only the
-  partitions that differ, with a confirmation) exists only when abl reports the target slot as not bootable.
+  partitions that differ, with a confirmation) exists only when abl reports the target slot as not bootable. It is needed
+  only without Linux on that slot: "Start Android" of tuxling and failed starts set the same mark, the installer removes
+  it.
 - `dtbo_<slot>` is emptied when it holds Android overlays. The update after the first start works as above.
 
 ## Graphical assistant

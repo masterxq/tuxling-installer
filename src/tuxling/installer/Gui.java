@@ -807,8 +807,8 @@ public final class Gui {
                 + " itself at the first start."));
     }
 
-    /** OnePlus 6: does the bootloader report the chosen slot as not bootable? */
-    private boolean zielUnstartbar() { return bootloader != null && a.slot != null && Enchilada.slotUnstartbar(bootloader, a.slot); }
+    /** OnePlus 6: does the bootloader report the chosen slot as not bootable, without Linux on it? */
+    private boolean zielUnstartbar() { return bootloader != null && Enchilada.firmwareFehlt(bootloader, a); }
 
     private void entsperreOp6() {
         Object[] k = {"Unlock", "Cancel"};
