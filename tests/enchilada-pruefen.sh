@@ -435,13 +435,28 @@ if TEIL == "cli":
             ("akku", "lk", lk_vars(linux=True).replace("4314", "3512"), [], 4),
             ("produkt", "lk", lk_vars(product="sdm660"), [], 4),
             ("fw-ohne-grund", "lk", lk_vars(linux=True), ["--copy-firmware"], 2),
-            ("a-unstartbar", "lk", lk_vars(a_unbootable="yes", linux=True), ["--slot", "a"], 4),
             ("boot-als-installer", "lk", lk_vars(linux=True), ["--boot-statt"], 2)):
         extra = [a for a in args if a != "--boot-statt"]
         b = inst if "--boot-statt" in args else boot
         rc, out, fb = lauf(name, t, zustand, v, ["install", "--installer-image", inst, "--boot", b, "--rootfs", rootfs,
                                                   "--no-backup", "--yes"] + extra)
         check("refused %-18s rc %d, nothing written" % (name, code), rc == code and lk_schreib(fb) == [], out)
+    # ---- slot a marked as not bootable: with Linux on it ("Start Android", failed starts) made active again, without it
+    #      its firmware may be missing
+    rep = ["repair", "--installer-image", inst, "--boot", boot, "--yes"]
+    for name, v, args in (("marke", lk_vars(aktiv="b", a_unbootable="yes", linux=True), []),
+                          ("marke-slot", lk_vars(aktiv="b", a_unbootable="yes", linux=True), ["--slot", "a"]),
+                          ("marke-aktiv", lk_vars(aktiv="a", a_unbootable="yes", linux=True), [])):
+        rc, out, fb = lauf(name, t, "lk", v, rep + args)
+        check("%-11s slot with Linux marked as not bootable: made active, rc 0" % name, rc == 0
+              and lk_schreib(fb)[-2:] == ["AKTIV a", B_INST] and set(lk_schreib(fb)) == {B_INST, "AKTIV a"}, (lk_schreib(fb), out))
+    linux_a = open(t.devs["boot_a"], "rb").read()
+    open(t.devs["boot_a"], "r+b").write(bytes(len(linux_a)))
+    for name, args in (("marke-leer", []), ("marke-leer-slot", ["--slot", "a"])):
+        rc, out, fb = lauf(name, t, "lk", lk_vars(aktiv="b", a_unbootable="yes", linux=True), rep + args)
+        check("refused %-18s rc 4, not bootable without Linux, nothing written" % name, rc == 4 and "--copy-firmware" in out
+              and lk_schreib(fb) == [B_INST], out)
+    open(t.devs["boot_a"], "r+b").write(linux_a)
     open(os.path.join(W, "kein-start.break.boot"), "w").close()
     rc, out, fb = lauf("kein-start", t, "lk", lk_vars(linux=True), ["install", "--installer-image", inst, "--boot", boot, "--rootfs", rootfs,
                                                                    "--no-backup", "--yes"])

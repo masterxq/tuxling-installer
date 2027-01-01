@@ -229,7 +229,7 @@ final class Enchilada {
             if (!ab.isEmpty()) throw new Ablauf.Abbruch(Ablauf.PRUEFUNG, "check failed: " + String.join("; ", ab));
             if (a.slot == null && a.firmwareKopieren)
                 for (String s : List.of("a", "b")) if (slotUnstartbar(g, s) && !slotUnstartbar(g, Ablauf.anderer(s))) a.slot = s;
-            if (a.slot != null || a.firmwareKopieren) pruefeStartbar(lader, a);
+            if (a.firmwareKopieren) pruefeStartbar(lader, a);
             // abl knows the partitions of the table: without "linux" it is the stock table
             if (a.neu() && a.userdataBytes() < 0 && fb.getvar("partition-size:linux").isEmpty())
                 throw new Ablauf.Abbruch(Ablauf.AUFRUF, "no partition linux (stock table): make room for tuxling with --android-gib N or --no-android");
@@ -240,14 +240,16 @@ final class Enchilada {
         // the checksum of the archive before the first start: a damaged download must not stop a run half way
         if (a.neu() && teile.paket() != null) teile.paket().pruefe(TuxlingPaket.ROOTFS, log);
         Telefon t = new Telefon(fb, a.arbeit.resolve("uebertragung"), log);
-        if (a.slot == null) {
+        String gewuenscht = a.slot;
+        if (a.slot == null || lader != null && firmwareFehlt(lader, a) && !a.firmwareKopieren) {
             // the content of the slots decides; only the installer image can read it
+            a.slot = null;
             if (lader != null) starteInstallerImage(fb, g, teile.installer(), a, log);
             pruefeModell(t.inhalt());
             if (a.lage.slots == null) a.lage.slots = SlotLeser.beide(SlotLeser.telefon(t, log), log);
             g = geraet(fb, a.arbeit, log);
-            a.slot = SlotLeser.vorschlag(a.lage.slots, g.var("current-slot"));
-            log.info("Target slot: " + a.slot + " (choose another one with --slot)");
+            a.slot = gewuenscht != null ? gewuenscht : SlotLeser.vorschlag(a.lage.slots, g.var("current-slot"));
+            log.info("Target slot: " + a.slot + (gewuenscht != null ? "" : " (choose another one with --slot)"));
             if (lader != null) pruefeStartbar(lader, a);
         }
         beginne(a);
@@ -257,8 +259,9 @@ final class Enchilada {
         st.schritt(nr, "running");
         if (!g.userspace()) {
             starteInstallerImage(fb, g, teile.installer(), a, log);
-        } else if (!g.var("current-slot").equals(a.slot)) {
-            log.info("the installer image runs on slot " + g.var("current-slot") + ", tuxling goes to slot " + a.slot + ": started again there");
+        } else if (!g.var("current-slot").equals(a.slot) || a.lage.unstartbar.contains(a.slot)) {
+            log.info("the installer image runs on slot " + g.var("current-slot") + ", tuxling goes to slot " + a.slot
+                    + (a.lage.unstartbar.contains(a.slot) ? " (marked as not bootable, made active again)" : "") + ": started again there");
             lader = Ablauf.zumBootloader(fb, a, log);
             if (a.lage.vorher == null) a.lage.vorher = lader.aktiverSlot();
             pruefeStartbar(lader, a);
@@ -270,10 +273,19 @@ final class Enchilada {
         installiereImImage(a, teile, t, log, r, st, nr);
     }
 
-    /** The bootloader has to call the target slot bootable; otherwise its firmware is missing (--copy-firmware). */
+    /**
+     * The bootloader calls the target slot not bootable and no Linux is on it: its firmware may be missing. With Linux
+     * it is there; "Start Android" or failed starts set the mark, and set-active removes it.
+     */
+    static boolean firmwareFehlt(Geraet lader, Auftrag a) {
+        return a.slot != null && slotUnstartbar(lader, a.slot)
+                && (a.lage.slots == null || a.lage.slots.get(a.slot).art() != SlotLeser.Art.LINUX);
+    }
+
+    /** The target slot needs its firmware (--copy-firmware). */
     static void pruefeStartbar(Geraet lader, Auftrag a) throws IOException {
         boolean un = a.slot != null && slotUnstartbar(lader, a.slot);
-        if (un && !a.firmwareKopieren)
+        if (firmwareFehlt(lader, a) && !a.firmwareKopieren)
             throw new Ablauf.Abbruch(Ablauf.PRUEFUNG, "the bootloader reports slot " + a.slot + " as not bootable (" + slotText(lader, a.slot)
                     + "); copy the firmware from slot " + Ablauf.anderer(a.slot) + ": --copy-firmware");
         if (!un && a.firmwareKopieren)
@@ -328,6 +340,7 @@ final class Enchilada {
     static void starteInstallerImage(Fastboot fb, Geraet g, Path image, Auftrag a, Meldung log) throws IOException {
         if (image == null) throw new Ablauf.Abbruch(Ablauf.AUFRUF, "--installer-image missing (the phone is in the bootloader)");
         String ziel = a.slot;
+        for (String s : List.of("a", "b")) if (slotUnstartbar(g, s)) a.lage.unstartbar.add(s);
         if (ziel != null && (!ziel.equals(g.aktiverSlot()) || slotUnstartbar(g, ziel))) {
             if (a.lage.slots == null) {
                 // the model shows only in the installer image: check it before set-active, the first write in abl
@@ -338,6 +351,7 @@ final class Enchilada {
             }
             log.info("activate slot " + ziel + " (active before: " + g.aktiverSlot() + ", slot " + ziel + " " + slotText(g, ziel) + ")");
             fb.setActive(ziel);
+            a.lage.unstartbar.remove(ziel);
             // the bootloader of the new slot starts the image
             neuInDenLader(fb, a);
         }

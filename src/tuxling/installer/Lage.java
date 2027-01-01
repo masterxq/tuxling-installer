@@ -1,9 +1,11 @@
 package tuxling.installer;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * State of the phone during a run, kept across retries: which steps have written what. After a stop it gives the
@@ -24,6 +26,8 @@ public final class Lage {
     public String vorher;
     /** OnePlus 6: content of both slots, read before the first write; null if not read. */
     Map<String, SlotLeser.Inhalt> slots;
+    /** OnePlus 6: slots the bootloader reported as not bootable when it started the installer image and that were not made active since. */
+    final Set<String> unstartbar = new HashSet<>();
 
     public synchronized void schritt(String titel, String zustand) { schritte.put(titel, zustand); }
 

@@ -15,6 +15,10 @@ On the OnePlus 6 the newest Android stays and tuxling gets the other slot. The i
 firmware is written and no stock package is needed: tuxling takes the firmware from the Android on the phone at its
 first start. Without a phone in fastboot mode the assistant says how to get there.
 
+**tuxling on the OnePlus 6 is a preview**, for people who want to try it: the installation, the start and the way back to
+Android are meant to work, everything else is still being worked on, with calls, cameras and standby time first. It
+gets better with the normal updates of the phone.
+
 ## Download and start
 Debian and Ubuntu: `sudo apt install ./tuxling-installer_<version>_all.deb` from the
 [releases](https://github.com/masterxq/tuxling-installer/releases), then start `tuxling-installer` (graphical
@@ -66,7 +70,8 @@ Turn off system updates in the Android that stays: an Android update writes to t
   after a stop) finds it by its checksums, makes its slot active and starts it; by hand: in the bootloader (Volume
   down + Power) `fastboot -s <serial> --set-active=<other slot>`, then `fastboot -s <serial> reboot`. If the installer
   changed the size of userdata, Android starts in the factory state.
-- OnePlus 6: the slot without tuxling keeps Android; `fastboot -s <serial> --set-active=<that slot>`.
+- OnePlus 6: the slot without tuxling keeps Android; "Start Android" in the app overview of tuxling, or in the bootloader
+  `fastboot -s <serial> --set-active=<that slot>`, then `fastboot -s <serial> reboot`.
 - A complete return to the stock state (both slots, original partition table) works with the official stock package
   of the manufacturer and its flashing tool. Relocking the bootloader is only safe with complete stock software.
 
